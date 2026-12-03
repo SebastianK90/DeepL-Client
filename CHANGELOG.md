@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.9 — 2026-12-03
+
+- Integrate dependency PRs #35–#40: toml 1.2.3 (with toml_parser 1.1.7), ashpd 0.14.3, anyhow 1.0.105, pdfium-render 0.9.6, zip 9.8.2 and brotli-decompressor 6.4.0.
+
 ## 0.1.8 — 2026-11-24
 
 - Replace the application icon with the new "DS" logo for the Windows executable and the Linux AppImage.
