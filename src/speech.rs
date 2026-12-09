@@ -62,7 +62,7 @@ impl SpeechClient {
     pub fn new() -> Result<Self> {
         // Both the existing HTTP client and upstream TTS pull in rustls providers.
         // Install one explicitly to avoid ambiguous-provider panics.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         Ok(Self {
             http: reqwest::Client::builder()
                 .https_only(true)

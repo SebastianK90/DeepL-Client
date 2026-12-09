@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.10 — 2026-12-09
+
+- Fix three newly reported serde_json advisories that blocked the security checks ([RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html)) by updating serde_json to 1.0.157.
+- Use the aws-lc-rs TLS crypto provider for DeepL connections, as rustls 0.23.48 deprecates the ring provider; aws-lc-rs was already used for speech and adds post-quantum key exchange.
+- Integrate dependency PRs #41–#47: actions/setup-node 7.2.0, windows and windows-sys 0.101 (adapting Windows OCR text conversion), rustls 0.23.48, http 1.6.0, zip 9.9.0 and brotli-decompressor 6.4.2.
+
 ## 0.1.9 — 2026-12-03
 
 - Integrate dependency PRs #35–#40: toml 1.2.3 (with toml_parser 1.1.7), ashpd 0.14.3, anyhow 1.0.105, pdfium-render 0.9.6, zip 9.8.2 and brotli-decompressor 6.4.0.

@@ -153,7 +153,7 @@ impl Default for Epoch {
 }
 impl InteractiveClient {
     pub fn new() -> Result<Self> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         Ok(Self {
             http: reqwest::Client::builder()
                 .https_only(true)

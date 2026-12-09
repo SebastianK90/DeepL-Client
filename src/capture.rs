@@ -392,7 +392,7 @@ fn recognize_bitmap(
         .context("Windows-Texterkennung fehlgeschlagen.")?;
     let mut lines = Vec::new();
     for line in recognized.Lines()? {
-        lines.push(line.Text()?.to_string());
+        lines.push(line.Text()?.to_string_lossy());
     }
     checked_text(&lines.join("\n"))
 }
