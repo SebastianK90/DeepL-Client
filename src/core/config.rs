@@ -280,10 +280,12 @@ mod tests {
     fn window_sizes_default_persist_and_reject_out_of_range_values() {
         let old: Config = toml::from_str("theme = 'dark'").unwrap();
         assert_eq!((old.main_size.width, old.quick_size.height), (1140, 384));
-        let mut config = Config::default();
-        config.quick_size = WindowSize {
-            width: 900,
-            height: 500,
+        let mut config = Config {
+            quick_size: WindowSize {
+                width: 900,
+                height: 500,
+            },
+            ..Config::default()
         };
         let saved: Config = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
         assert_eq!(saved.quick_size, config.quick_size);
