@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.13 — 2026-12-11
+
+- Open Quick Assist about 12 % larger by default (630 × 384 instead of 560 × 340 logical pixels). The minimum size and a size changed during the session are unchanged.
+
 ## 0.1.12 — 2026-12-11
 
 - Open the main window larger by default (1140 × 760 instead of 990 × 650 logical pixels), giving the text fields about 50 % more room. On small or heavily scaled screens the window is capped to 92 % of the usable monitor area.
