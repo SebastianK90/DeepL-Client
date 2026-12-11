@@ -16,7 +16,8 @@ pub struct HistoryEntry {
     pub mode: WorkMode,
 }
 pub const MAX_ENTRIES: usize = 500;
-const MAX_ENTRY_BYTES: usize = 64 * 1024;
+// Fits a full 100,000-character API request plus its translation.
+const MAX_ENTRY_BYTES: usize = 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
 pub const READ_ONLY_NOTICE: &str = "Der Verlauf konnte nicht geladen oder gesichert werden. Er bleibt unverändert; Speichern ist für diese Sitzung deaktiviert.";
@@ -282,7 +283,10 @@ mod security_regressions {
     fn rejects_oversized_or_invalid_history_on_load_and_save() {
         let root = tempfile::tempdir().unwrap();
         let store = store(&root);
-        for entries in [vec![entry("ok"); 501], vec![entry(&"x".repeat(65_537))]] {
+        for entries in [
+            vec![entry("ok"); 501],
+            vec![entry(&"x".repeat(MAX_ENTRY_BYTES + 1))],
+        ] {
             std::fs::write(&store.history, serde_json::to_vec(&entries).unwrap()).unwrap();
             assert!(load(&store).is_err(), "unbounded load");
             assert!(save(&store, &entries).is_err(), "unbounded save");
@@ -319,7 +323,7 @@ mod security_regressions {
             &mut entries,
             entry("unused").request,
             Translation {
-                text: "x".repeat(100_000),
+                text: "x".repeat(MAX_ENTRY_BYTES + 1),
                 detected_source: "EN".into(),
             },
             Default::default(),

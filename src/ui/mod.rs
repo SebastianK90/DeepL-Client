@@ -165,6 +165,7 @@ async fn process_text(
         .map_err(|_| "Eine Textverarbeitung läuft bereits.".to_string())?;
     remember_mode(app.clone(), state.clone(), mode)?;
     let config = lock(&state.config)?.clone();
+    request.validate_for(config.provider)?;
     let api;
     let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
         &state.web

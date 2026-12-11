@@ -100,6 +100,7 @@ function syncLabels() {
   $('page-description').textContent=view==='favorites'?t('Deine gespeicherten Lieblingsübersetzungen.'):t('Alle Übersetzungen. Auf deinem Gerät.');
   $('key-status').textContent=keyAvailable?t('✓ Key im Schlüsselspeicher vorhanden.'):t('Kein Key gespeichert.');
   $('hotkey-status').textContent=localizedError(hotkeyStatus);
+  count();
   applyTheme();
   refreshSpeechButtons();
   refreshShareButton();
@@ -166,7 +167,9 @@ function renderHistory() {
   const list = entries.filter(e => (view !== 'favorites' || e.favorite) && `${e.request.text} ${e.translation.text}`.toLocaleLowerCase().includes(q));
   $('history-list').replaceChildren(...(list.length ? list.map(card) : [empty(q ? t('Keine passenden Übersetzungen.') : view === 'favorites' ? t('Noch keine Favoriten.') : t('Dein Verlauf ist noch leer.'),view === 'favorites' ? t('Mit dem Stern im Verlauf speicherst du Lieblingsübersetzungen.') : t('Hier findest du deine lokal gespeicherten Übersetzungen.'))]));
 }
-function count() { const n = Array.from($('source-text').value).length; $('char-count').textContent = `${n.toLocaleString(currentLocale())} / ${(5000).toLocaleString(currentLocale())}`; $('char-count').style.color = n>5000 ? '#c65454' : '';$('copy-source').disabled=n===0;$('capture-screen').disabled=capturingScreen||mainBusy;refreshSpeechButtons(); }
+// The web backend stays at 5,000 characters; the official API allows much larger requests.
+const charLimit=()=>config.provider==='web'?5000:100000;
+function count() { const n = Array.from($('source-text').value).length; $('char-count').textContent = `${n.toLocaleString(currentLocale())} / ${charLimit().toLocaleString(currentLocale())}`; $('char-count').style.color = n>charLimit() ? '#c65454' : '';$('copy-source').disabled=n===0;$('capture-screen').disabled=capturingScreen||mainBusy;refreshSpeechButtons(); }
 function showResult(value) {
   speech.stop();
   result = value; lastDetected = value?.detected_source || null;
@@ -177,7 +180,7 @@ function showResult(value) {
   refreshSpeechButtons();
 }
 function cancelMain(){clearTimeout(mainTimer);mainTimer=null;pendingMain=false;}
-function canProcessMain(){const text=$('source-text').value;return native&&ready&&!isOverlay&&!composing&&view==='translate'&&Boolean(text.trim())&&Array.from(text).length<=5000;}
+function canProcessMain(){const text=$('source-text').value;return native&&ready&&!isOverlay&&!composing&&view==='translate'&&Boolean(text.trim())&&Array.from(text).length<=charLimit();}
 function scheduleMain(immediate=false){
   clearTimeout(mainTimer);mainTimer=null;
   if(!canProcessMain())return;

@@ -55,8 +55,8 @@ pub fn read_text() -> Result<String> {
     let text = rx.recv_timeout(std::time::Duration::from_secs(2))??;
     anyhow::ensure!(!text.trim().is_empty(), "Die Zwischenablage ist leer.");
     anyhow::ensure!(
-        text.chars().count() <= 5_000,
-        "Die Zwischenablage enthält mehr als 5.000 Zeichen."
+        text.chars().count() <= crate::core::MAX_CHARS,
+        "Die Zwischenablage enthält mehr als 100.000 Zeichen."
     );
     Ok(text)
 }
@@ -73,8 +73,8 @@ fn validate_primary(text: String) -> Result<String> {
         "Keine Textmarkierung verfügbar. Bitte Text in der Quellanwendung markieren."
     );
     anyhow::ensure!(
-        text.chars().count() <= 5000,
-        "Die Textmarkierung enthält mehr als 5.000 Zeichen."
+        text.chars().count() <= crate::core::MAX_CHARS,
+        "Die Textmarkierung enthält mehr als 100.000 Zeichen."
     );
     Ok(text)
 }
@@ -99,7 +99,7 @@ mod selection_tests {
     }
     #[test]
     fn selection_limit_counts_unicode_characters() {
-        assert!(validate_primary("界".repeat(5000)).is_ok());
-        assert!(validate_primary("界".repeat(5001)).is_err());
+        assert!(validate_primary("界".repeat(crate::core::MAX_CHARS)).is_ok());
+        assert!(validate_primary("界".repeat(crate::core::MAX_CHARS + 1)).is_err());
     }
 }

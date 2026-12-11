@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.16 — 2026-12-11
+
+- Text length depends on the selected service. Web (experimental) keeps 5,000 characters per request. DeepL API Free and Pro accept up to 100,000 characters, limited by DeepL's 128 KiB request size, so very long texts with many non-Latin characters can hit the size limit earlier. The character counter shows the limit of the selected service.
+- Clipboard, text selection and screenshot text accept up to 100,000 characters; history entries hold up to 1 MiB so long API translations are kept.
+
 ## 0.1.15 — 2026-12-11
 
 - Quick Assist: choose the source language next to the target, with “Detect automatically” at the top. With automatic detection the button shows the detected language, for example “German detected → English”.

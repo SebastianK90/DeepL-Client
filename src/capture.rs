@@ -424,8 +424,8 @@ fn checked_text(text: &str) -> Result<String> {
     let text = text.replace("\r\n", "\n").trim().to_string();
     anyhow::ensure!(!text.is_empty(), "Im Screenshot wurde kein Text erkannt.");
     anyhow::ensure!(
-        text.chars().count() <= 5000,
-        "Der Screenshot enthält mehr als 5.000 Zeichen."
+        text.chars().count() <= crate::core::MAX_CHARS,
+        "Der Screenshot enthält mehr als 100.000 Zeichen."
     );
     Ok(text)
 }
@@ -577,8 +577,8 @@ mod tests {
     fn ocr_text_is_unicode_bounded_without_truncation() {
         assert_eq!(checked_text("  Grüße\r\n世界  ").unwrap(), "Grüße\n世界");
         assert!(checked_text(" \r\n ").is_err());
-        assert!(checked_text(&"界".repeat(5000)).is_ok());
-        assert!(checked_text(&"界".repeat(5001)).is_err());
+        assert!(checked_text(&"界".repeat(crate::core::MAX_CHARS)).is_ok());
+        assert!(checked_text(&"界".repeat(crate::core::MAX_CHARS + 1)).is_err());
     }
 }
 
