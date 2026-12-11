@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.12 — 2026-12-11
+
+- Open the main window larger by default (1140 × 760 instead of 990 × 650 logical pixels), giving the text fields about 50 % more room. On small or heavily scaled screens the window is capped to 92 % of the usable monitor area.
+
 ## 0.1.11 — 2026-12-11
 
 - Keep the text fields visible in small or scaled windows: at 150 % display scaling the editor collapsed to a single pixel. Compact spacing applies when the window is short, the fields always keep three lines, and the view scrolls instead of hiding them.

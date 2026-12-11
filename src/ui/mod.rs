@@ -1057,10 +1057,20 @@ pub fn run() -> Result<()> {
                 let scale = main.scale_factor()?;
                 let outer = main.outer_size()?;
                 let inner = main.inner_size()?;
+                let work_area =
+                    main.current_monitor()?
+                        .or(main.primary_monitor()?)
+                        .map(|monitor| {
+                            (
+                                monitor.work_area().size.width,
+                                monitor.work_area().size.height,
+                            )
+                        });
                 let (width, height) = crate::core::window_size::main_inner_size(
                     scale,
                     (outer.width, outer.height),
                     (inner.width, inner.height),
+                    work_area,
                 );
                 main.set_size(tauri::PhysicalSize::new(width, height))?;
             }
