@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.18 — 2026-12-11
+
+- Web · experimentell (Test): Der kostenlose DeepL-Webübersetzer erlaubt ohne Anmeldung nur 1.500 Zeichen pro Anfrage. Längere Texte (bis 15.000 Zeichen) werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 1.500 Zeichen geteilt, mit 2 Sekunden Pause nacheinander gesendet und wieder zusammengesetzt. Lehnt der Server einen Abschnitt ab, bricht die ganze Übersetzung ab.
+- Bereits übersetzte Abschnitte werden zwischengespeichert. Wird ein langer Text bearbeitet, gehen nur die geänderten Abschnitte erneut an den Server.
+
 ## 0.1.17 — 2026-12-11
 
 - „DeepL API Free“ und „DeepL API Pro“ sind zu einer Option „DeepL API“ zusammengelegt, passend zu den heutigen DeepL-Tarifen (Developer, Growth, Enterprise sowie die alten Free/Pro-Tarife).

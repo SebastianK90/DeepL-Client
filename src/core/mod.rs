@@ -52,12 +52,12 @@ impl TranslationRequest {
         }
         Ok(())
     }
-    /// The limit of the selected service: the undocumented web backend stays at
-    /// 5,000 characters; the official API accepts request bodies up to 128 KiB.
+    /// The limit of the selected service: the web backend sends long texts as
+    /// 1,500-character pieces, up to 15,000 in total; the API accepts up to 128 KiB.
     pub fn validate_for(&self, provider: config::ProviderMode) -> Result<(), String> {
         if provider == config::ProviderMode::Web {
             if self.text.chars().count() > WEB_MAX_CHARS {
-                return Err("Maximal 5.000 Zeichen pro Anfrage.".into());
+                return Err("Maximal 15.000 Zeichen pro Anfrage.".into());
             }
         } else if serde_json::to_string(&self.text).map_or(usize::MAX, |json| json.len())
             > API_MAX_TEXT_BYTES
@@ -85,7 +85,7 @@ impl TranslationRequest {
 
 /// Upper bound for any text the app processes (editor, clipboard, selection, OCR).
 pub const MAX_CHARS: usize = 100_000;
-pub const WEB_MAX_CHARS: usize = 5_000;
+pub const WEB_MAX_CHARS: usize = 15_000;
 /// DeepL caps the whole request at 128 KiB; keep 1 KiB for the other JSON fields.
 const API_MAX_TEXT_BYTES: usize = 127 * 1024;
 
@@ -121,8 +121,8 @@ mod limit_tests {
         }
     }
     #[test]
-    fn web_keeps_5000_characters_and_the_api_follows_its_request_size() {
-        let web = request("a".repeat(5_001));
+    fn web_keeps_15000_characters_and_the_api_follows_its_request_size() {
+        let web = request("a".repeat(15_001));
         assert!(web.validate().is_ok());
         assert!(web.validate_for(ProviderMode::Web).is_err());
         assert!(web.validate_for(ProviderMode::Api).is_ok());

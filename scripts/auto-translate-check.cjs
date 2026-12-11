@@ -19,7 +19,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),
   await page.evaluate(()=>window.waiters.shift()());await page.waitForFunction(()=>window.waiters.length===1);assert.equal(await page.locator('#result-text').inputValue(),'','Stale result stays hidden');
   await page.evaluate(()=>{window.defer=false;window.waiters.shift()();});await result('Newest');assert.equal(await count(),5);
   await page.locator('#source-text').fill('Will be cleared');await page.locator('#clear').click();await page.waitForTimeout(430);assert.equal(await count(),5);
-  await paste('界'.repeat(5001));await page.waitForTimeout(430);assert.equal(await count(),5,'Character limit applies to automatic requests');
+  await paste('界'.repeat(15001));await page.waitForTimeout(430);assert.equal(await count(),5,'Character limit applies to automatic requests');
   await page.locator('#source-text').evaluate(el=>{el.dispatchEvent(new CompositionEvent('compositionstart'));el.value='日本語';el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});await page.waitForTimeout(430);assert.equal(await count(),5);
   await page.locator('#source-text').dispatchEvent('compositionend');await result('日本語');assert.equal(await count(),6);
   await page.locator('#main-mode-write').click();await page.waitForFunction(()=>window.calls.filter(c=>c.name==='write').length===1);await paste('Write paste');await result('Write paste');

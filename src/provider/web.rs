@@ -4,13 +4,56 @@ use super::{ProviderError, TranslationProvider, decode, decode_write};
 use crate::core::{Translation, TranslationRequest};
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
+
+/// Free web translator limit per request without a DeepL login.
+pub const CHUNK_CHARS: usize = 1_500;
+/// Extra pause between the requests of one long text, on top of the 1 s spacing.
+const CHUNK_PAUSE: Duration = Duration::from_secs(2);
+const CACHE_ENTRIES: usize = 64;
 
 pub struct WebProvider {
     client: reqwest::Client,
     instance_id: uuid::Uuid,
     next_allowed: Mutex<Instant>,
+    /// Finished chunks, so re-translating an edited long text only sends the changed parts.
+    cache: Mutex<HashMap<String, Translation>>,
+}
+
+/// Splits `text` into pieces of at most `max` characters, each with the whitespace
+/// that followed it. Cuts at a line break, else a sentence end, else a space.
+pub fn chunks(text: &str, max: usize) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some((limit, _)) = rest.char_indices().nth(max) {
+        let window = &rest[..limit];
+        let late = |i: &usize| *i >= limit / 2;
+        let cut = window
+            .rfind('\n')
+            .filter(late)
+            .or_else(|| {
+                window
+                    .char_indices()
+                    .rev()
+                    .find(|&(i, c)| {
+                        "。！？".contains(c)
+                            || (".!?".contains(c)
+                                && window[i + 1..].starts_with(char::is_whitespace))
+                    })
+                    .map(|(i, c)| i + c.len_utf8())
+                    .filter(late)
+            })
+            .or_else(|| window.rfind(char::is_whitespace).filter(|&i| i > 0))
+            .unwrap_or(limit);
+        let end = rest[..cut].trim_end().len();
+        let next = cut + (rest[cut..].len() - rest[cut..].trim_start().len());
+        out.push((&rest[..end], &rest[end..next]));
+        rest = &rest[next..];
+    }
+    out.push((rest, ""));
+    out
 }
 impl WebProvider {
     pub fn new(instance_id: uuid::Uuid) -> Result<Self, ProviderError> {
@@ -18,6 +61,7 @@ impl WebProvider {
             client: super::client(true)?,
             instance_id,
             next_allowed: Mutex::new(Instant::now()),
+            cache: Mutex::new(HashMap::new()),
         })
     }
     pub fn payload(&self, request: &TranslationRequest) -> Value {
@@ -91,21 +135,101 @@ impl WebProvider {
         }
         Ok(response)
     }
+    /// Sends a long text as consecutive requests of at most 1,500 characters and joins
+    /// the results. Any refusal stops the whole text; nothing is retried around it.
+    async fn chunked(
+        &self,
+        request: &TranslationRequest,
+        write: bool,
+    ) -> Result<Translation, ProviderError> {
+        let mut result = Translation {
+            text: String::new(),
+            detected_source: String::new(),
+        };
+        let mut sent = false;
+        for (piece, separator) in chunks(&request.text, CHUNK_CHARS) {
+            if !piece.trim().is_empty() {
+                let part = TranslationRequest {
+                    text: piece.to_owned(),
+                    ..request.clone()
+                };
+                let (path, payload) = if write {
+                    ("write", self.write_payload(&part))
+                } else {
+                    ("translate", self.payload(&part))
+                };
+                let key = format!("{path}{payload}");
+                let cached = self.cache.lock().await.get(&key).cloned();
+                let done = match cached {
+                    Some(done) => done,
+                    None => {
+                        if sent {
+                            tokio::time::sleep(CHUNK_PAUSE).await;
+                        }
+                        sent = true;
+                        let response = self.send(path, payload).await?;
+                        let done = if write {
+                            decode_write(response).await?
+                        } else {
+                            decode(response).await?
+                        };
+                        let mut cache = self.cache.lock().await;
+                        if cache.len() >= CACHE_ENTRIES {
+                            cache.clear();
+                        }
+                        cache.insert(key, done.clone());
+                        done
+                    }
+                };
+                if result.detected_source.is_empty() {
+                    result.detected_source = done.detected_source;
+                }
+                result.text.push_str(&done.text);
+            }
+            result.text.push_str(separator);
+        }
+        Ok(result)
+    }
 }
 #[async_trait]
 impl TranslationProvider for WebProvider {
     async fn translate(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
         // Serialize a session. Never rotate identity to get around a server refusal.
-        decode(self.send("translate", self.payload(request)).await?).await
+        self.chunked(request, false).await
     }
     async fn write(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
-        decode_write(self.send("write", self.write_payload(request)).await?).await
+        self.chunked(request, true).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_texts_split_at_line_breaks_then_sentences_and_rejoin_exactly() {
+        let text = format!(
+            "{}\n\n{}. {}",
+            "a".repeat(1_000),
+            "b".repeat(900),
+            "c".repeat(700)
+        );
+        let parts = chunks(&text, CHUNK_CHARS);
+        assert_eq!(parts[0], ("a".repeat(1_000).as_str(), "\n\n"));
+        assert_eq!(parts[1].1, " ");
+        assert!(parts[1].0.ends_with("b."));
+        let joined: String = parts.iter().map(|(p, s)| format!("{p}{s}")).collect();
+        assert_eq!(joined, text);
+        for (piece, _) in &parts {
+            assert!(piece.chars().count() <= CHUNK_CHARS);
+        }
+        // No break at all: hard cut by characters, safe for multi-byte text.
+        let cjk = "界".repeat(3_100);
+        let parts = chunks(&cjk, CHUNK_CHARS);
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts.iter().map(|(p, _)| *p).collect::<String>(), cjk);
+        assert_eq!(chunks("kurz", CHUNK_CHARS), vec![("kurz", "")]);
+    }
     #[tokio::test]
     #[ignore = "Sends four synthetic translation requests and one Chinese Write request"]
     async fn live_language_routes_smoke() {
