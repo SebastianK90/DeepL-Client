@@ -29,17 +29,43 @@ fn matrix_key(matrix: PdfMatrix) -> [u32; 6] {
     .map(f32::to_bits)
 }
 
+/// One or more consecutive text objects translated together. Browsers (Firefox,
+/// Chrome) print every glyph as its own object, which alone cannot be translated.
+#[derive(Debug)]
+pub(super) struct Unit {
+    pub members: Vec<usize>,
+    pub spans: Vec<Span>,
+}
+
+/// Same-line neighbour that continues a run: same font, size, colour and
+/// horizontal matrix, on the same baseline, starting where the previous one ends.
+fn continues(previous: &PdfPageTextObject<'_>, next: &PdfPageTextObject<'_>) -> Result<bool> {
+    let (a, b) = (previous.matrix()?, next.matrix()?);
+    let size = previous.unscaled_font_size().value.abs().max(1.) * a.d().abs();
+    let same = |x: f32, y: f32| (x - y).abs() <= 0.001 * x.abs().max(1.);
+    if !(a.b() == 0. && a.c() == 0. && b.b() == 0. && b.c() == 0. && a.a() > 0. && a.d() > 0.)
+        || !(same(a.a(), b.a()) && same(a.d(), b.d()))
+        || previous.unscaled_font_size() != next.unscaled_font_size()
+        || previous.font().name() != next.font().name()
+        || previous.fill_color()?.to_hex() != next.fill_color()?.to_hex()
+        || previous.render_mode() != next.render_mode()
+        || (a.f() - b.f()).abs() > size * 0.4
+    {
+        return Ok(false);
+    }
+    let gap = next.bounds()?.left().value - previous.bounds()?.right().value;
+    Ok(gap > -size * 0.5 && gap < size * 0.9)
+}
+
 pub(super) fn plan_page(
     page: &PdfPage<'_>,
-    indices: &[usize],
     work: &mut usize,
     check: &mut impl FnMut() -> Result<()>,
-) -> Result<HashMap<usize, Vec<Span>>> {
+) -> Result<Vec<Unit>> {
     let text = page.text()?;
     let all = text.chars();
     *work = work.saturating_add(all.len());
     ensure!(*work <= 20_000_000, "Dokument zu groß.");
-    let wanted: HashSet<_> = indices.iter().copied().collect();
     let mut owners: HashMap<[u32; 6], Option<usize>> = HashMap::new();
     for (index, object) in page.objects().iter().enumerate() {
         if let Some(object) = object.as_text_object() {
@@ -49,6 +75,45 @@ pub(super) fn plan_page(
                 .or_insert(Some(index));
         }
     }
+    // Objects that share a matrix need exact per-object ownership; never merge them.
+    let unique = |object: &PdfPageTextObject<'_>| -> Result<bool> {
+        Ok(owners[&matrix_key(object.matrix()?)].is_some())
+    };
+    let objects = page.objects();
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        if index % 256 == 0 {
+            check()?;
+        }
+        let Some(current) = object.as_text_object() else {
+            continue;
+        };
+        if let Some(run) = runs.last_mut()
+            && *run.last().unwrap() + 1 == index
+            && unique(current)?
+        {
+            let previous = objects.get(index - 1)?;
+            let previous = previous.as_text_object().unwrap();
+            if unique(previous)? && continues(previous, current)? {
+                run.push(index);
+                continue;
+            }
+        }
+        runs.push(vec![index]);
+    }
+    runs.retain(|run| {
+        run.iter().any(|&i| {
+            objects
+                .get(i)
+                .ok()
+                .and_then(|o| {
+                    o.as_text_object()
+                        .map(|t| t.text().chars().any(char::is_alphabetic))
+                })
+                .unwrap_or(false)
+        })
+    });
+    let wanted: HashSet<usize> = runs.iter().flatten().copied().collect();
     let mut grouped: HashMap<usize, Vec<usize>> = HashMap::new();
     for (n, character) in all.iter().enumerate() {
         if n % 256 == 0 {
@@ -68,13 +133,17 @@ pub(super) fn plan_page(
             grouped.entry(*index).or_default().push(character.index());
         }
     }
-    let mut result = HashMap::new();
-    for &index in indices {
+    let mut result = Vec::new();
+    for members in runs {
         check()?;
-        let object = page.objects().get(index)?;
+        let object = page.objects().get(members[0])?;
         let object = object.as_text_object().unwrap();
-        let values = if owners[&matrix_key(object.matrix()?)].is_some() {
-            let selected = grouped.remove(&index).unwrap_or_default();
+        let spans = if unique(object)? {
+            // Positions are taken relative to the first object; members share a, b, c, d.
+            let selected: Vec<_> = members
+                .iter()
+                .flat_map(|index| grouped.remove(index).unwrap_or_default())
+                .collect();
             build_spans(object, selected.into_iter().map(|i| all.get(i)))?
         } else {
             // Overlapping objects may share a matrix; use exact ownership there.
@@ -82,7 +151,7 @@ pub(super) fn plan_page(
             ensure!(*work <= 20_000_000, "Dokument zu groß.");
             spans(object, &text)?
         };
-        result.insert(index, values);
+        result.push(Unit { members, spans });
     }
     Ok(result)
 }

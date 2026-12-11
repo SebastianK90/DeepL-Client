@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.21 — 2026-12-11
+
+- PDF-Übersetzung: PDFs aus Firefox oder Chrome („Drucken als PDF“) speichern jeden Buchstaben als eigenes Textobjekt. Die App schickte deshalb einzelne Buchstaben an DeepL, und das Ergebnis blieb in der Ausgangssprache. Direkt aufeinanderfolgende Objekte derselben Zeile mit gleicher Schrift, Größe und Farbe werden jetzt zuerst zu Zeilen zusammengefasst und dann übersetzt (bei der Testseite 265 statt 5.163 Anfragen).
+- Wörter mit Ligaturen (ff, fi, fl) werden nicht mehr verstümmelt.
+- Seiten mit Tausenden Textobjekten werden deutlich schneller geschrieben (Testseite: 3,6 s statt über 3 Minuten).
+
 ## 0.1.20 — 2026-12-11
 
 - „Im Editor öffnen“ während einer laufenden Quick-Assist-Übersetzung: Der Editor blieb manchmal leer, weil seine Anfrage mit „Eine Textverarbeitung läuft bereits.“ abgelehnt wurde. Die zweite Anfrage wartet jetzt, bis die erste fertig ist, und wird dann ausgeführt.

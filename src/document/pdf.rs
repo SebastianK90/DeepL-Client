@@ -120,6 +120,8 @@ pub fn translate_cancellable(
     let mut layout_spans = 0usize;
     for mut page in document.pages().iter() {
         check()?;
+        // Write the page content once, not after each of possibly thousands of object edits.
+        page.set_content_regeneration_strategy(PdfPageContentRegenerationStrategy::Manual);
         // Do not silently return a partly translated page containing Form XObjects.
         ensure!(
             !page
@@ -139,39 +141,31 @@ pub fn translate_cancellable(
             .iter()
             .map(|(_, rect)| rect.right().value)
             .fold(0f32, f32::max);
-        let indices: Vec<_> = page
-            .objects()
-            .iter()
-            .enumerate()
-            .filter_map(|(i, o)| {
-                o.as_text_object()
-                    .filter(|t| t.text().chars().any(char::is_alphabetic))
-                    .map(|_| i)
-            })
-            .collect();
+        let units = layout::plan_page(&page, &mut layout_work, check)?;
         ensure!(
-            !indices.is_empty()
+            !units.is_empty()
                 || page.objects().iter().any(|o| o.as_text_object().is_some())
                 || page.text()?.all().trim().is_empty(),
             "PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar."
         );
         ensure!(
-            !indices.is_empty() || !page.objects().iter().any(|o| o.as_image_object().is_some()),
+            !units.is_empty() || !page.objects().iter().any(|o| o.as_image_object().is_some()),
             "Eine PDF-Seite enthält nur ein Bild. Layout-OCR für gescannte PDFs wird noch nicht unterstützt."
         );
-        let mut plans = layout::plan_page(&page, &indices, &mut layout_work, check)?;
-        layout_spans += plans.values().map(Vec::len).sum::<usize>();
+        layout_spans += units.iter().map(|unit| unit.spans.len()).sum::<usize>();
         ensure!(layout_spans <= 100_000, "Dokument zu groß.");
-        for index in indices.into_iter().rev() {
+        // Units are disjoint, ascending index ranges; work backwards so indices stay valid.
+        for layout::Unit { members, mut spans } in units.into_iter().rev() {
             check()?;
+            let index = members[0];
+            // A merged run has no source font subset that covers new text; use the local font.
+            let merged = members.len() > 1;
             let original = page.objects().get(index)?;
             let text = original.as_text_object().unwrap();
-            let source = text.text();
             ensure!(
-                source.chars().count() <= 5000,
+                spans.iter().all(|span| span.text.chars().count() <= 5000),
                 "Ein PDF-Textobjekt überschreitet 5.000 Zeichen."
             );
-            let mut spans = plans.remove(&index).unwrap();
             let matrix = text.matrix()?;
             let size = text.unscaled_font_size();
             if spans.len() > 1
@@ -187,7 +181,7 @@ pub fn translate_cancellable(
                 let right = regions
                     .iter()
                     .filter(|(other, rect)| {
-                        *other != index
+                        !members.contains(other)
                             && rect.left().value > left.value + 0.1
                             && rect.bottom().value <= baseline.value + tolerance
                             && rect.top().value >= baseline.value - tolerance
@@ -231,7 +225,8 @@ pub fn translate_cancellable(
                 );
                 let changed_span = translated != span.text;
                 changed |= changed_span;
-                if changed_span {
+                let local = changed_span || merged;
+                if local {
                     ensure!(
                         translated
                             .chars()
@@ -239,7 +234,7 @@ pub fn translate_cancellable(
                         "Die lokale PDF-Schrift enthält nicht alle Zeichen der Zielsprache."
                     );
                 }
-                let selected_font = if changed_span { *token } else { font.token() };
+                let selected_font = if local { *token } else { font.token() };
                 let mut replacement =
                     PdfPageTextObject::new(&document, &translated, selected_font, size)?;
                 replacement.set_fill_color(text.fill_color()?)?;
@@ -247,7 +242,7 @@ pub fn translate_cancellable(
                 replacement.set_stroke_color(text.stroke_color()?)?;
                 replacement.set_stroke_width(text.stroke_width()?)?;
                 let new_width = replacement.bounds()?.width().value.max(0.1);
-                let fit = if changed_span {
+                let fit = if local {
                     (span.available / new_width).min(1.0)
                 } else {
                     1.
@@ -275,13 +270,16 @@ pub fn translate_cancellable(
             }
             drop(font);
             drop(original);
-            page.objects_mut().remove_object_at_index(index)?;
+            for &member in members.iter().rev() {
+                page.objects_mut().remove_object_at_index(member)?;
+            }
             // Keep paint order: appending would move text above later graphics.
             for replacement in replacements.into_iter().rev() {
                 page.objects_mut()
                     .insert_object_at_index(index, replacement.into())?;
             }
         }
+        page.regenerate_content()?;
     }
     ensure!(
         count > 0,
@@ -594,6 +592,56 @@ mod tests {
         let color = stroked.stroke_color()?;
         assert_eq!((color.red(), color.green(), color.blue()), (255, 0, 0));
         assert!((stroked.stroke_width()?.value - 2.).abs() < 0.01);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires embedded PDFium and replacement system fonts"]
+    fn browser_pdfs_with_one_object_per_glyph_translate_whole_lines() -> Result<()> {
+        // Firefox and Chrome print every glyph as its own text object.
+        let pdfium = library()?;
+        let mut doc = pdfium.create_new_pdf()?;
+        let font = doc.fonts_mut().helvetica();
+        let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        let mut x = 50.;
+        for c in "Guten Tag 2026".chars() {
+            if c != ' ' {
+                let object = page.objects_mut().create_text_object(
+                    PdfPoints::new(x),
+                    PdfPoints::new(700.),
+                    c.to_string(),
+                    font,
+                    PdfPoints::new(18.),
+                )?;
+                x = object.bounds()?.right().value;
+            } else {
+                x += 5.;
+            }
+        }
+        // A separate column far to the right stays its own request.
+        page.objects_mut().create_text_object(
+            PdfPoints::new(400.),
+            PdfPoints::new(700.),
+            "Preis",
+            font,
+            PdfPoints::new(18.),
+        )?;
+        drop(page);
+        let mut calls = Vec::new();
+        let output = translate(doc.save_to_bytes()?, |text| {
+            calls.push(text.to_owned());
+            Ok(match text {
+                "Guten Tag 2026" => "Dzień dobry 2026",
+                "Preis" => "Cena",
+                other => other,
+            }
+            .into())
+        })?;
+        assert_eq!(calls, ["Preis", "Guten Tag 2026"]);
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        let text = read.pages().get(0)?.text()?.all();
+        assert!(text.contains("Dzień dobry 2026"), "{text}");
+        assert!(text.contains("Cena") && !text.contains("Guten"), "{text}");
         Ok(())
     }
 
