@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.19 — 2026-12-11
+
+- Vorlesen: Die Grenze von 5.000 Zeichen kam von der App, nicht von Edge. Texte bis 30.000 Zeichen werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 3.000 Zeichen geteilt und nahtlos nacheinander vorgelesen. Edge begrenzt nur die Größe einer einzelnen Nachricht (64 KB).
+- Die Zeitgrenze gilt pro Abschnitt, die Audiogrenze liegt bei 32 MB (etwa 90 Minuten).
+
 ## 0.1.18 — 2026-12-11
 
 - Web · experimentell (Test): Der kostenlose DeepL-Webübersetzer erlaubt ohne Anmeldung nur 1.500 Zeichen pro Anfrage. Längere Texte (bis 15.000 Zeichen) werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 1.500 Zeichen geteilt, mit 2 Sekunden Pause nacheinander gesendet und wieder zusammengesetzt. Lehnt der Server einen Abschnitt ab, bricht die ganze Übersetzung ab.

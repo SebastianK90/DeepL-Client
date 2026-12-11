@@ -10,8 +10,12 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-const MAX_TEXT_CHARS: usize = 5_000;
-const MAX_AUDIO_BYTES: usize = 8 * 1024 * 1024;
+const MAX_TEXT_CHARS: usize = 30_000;
+/// Edge closes the connection for messages over 64 KiB; even fully escaped
+/// (6 bytes per character) a piece this long stays far below that.
+const PIECE_CHARS: usize = 3_000;
+/// About 90 minutes of 48 kbit/s audio, enough for the longest text.
+const MAX_AUDIO_BYTES: usize = 32 * 1024 * 1024;
 const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 const CATALOG_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -89,9 +93,16 @@ impl SpeechClient {
         language: &str,
         sink: Option<&(dyn Fn(SpeechEvent) -> Result<()> + Send + Sync)>,
     ) -> Result<SpeechOutput> {
-        let escaped = prepare_text(text)?;
+        prepare_text(text)?;
+        let pieces = crate::provider::web::chunks(text, PIECE_CHARS)
+            .into_iter()
+            .filter(|(piece, _)| !piece.trim().is_empty())
+            .map(|(piece, _)| prepare_text(piece))
+            .collect::<Result<Vec<_>>>()?;
         preference(language)?;
-        tokio::time::timeout(REQUEST_TIMEOUT, async {
+        // Long texts are read piece by piece on fresh connections; each piece gets the full time.
+        let timeout = REQUEST_TIMEOUT * pieces.len() as u32;
+        tokio::time::timeout(timeout, async {
             let selection = async {
                 let mut cache = self.catalog.lock().await;
                 if cache
@@ -142,62 +153,67 @@ impl SpeechClient {
             let mut audio = Vec::new();
             let mut connection = Some(initial_connection);
             // Edge sometimes resets a voice backend before sending any audio.
-            // Retry only before playback could start; never repeat audible text.
-            for attempt in 0..3 {
-                if attempt > 0
-                    && let Some(alternative) = recovery.take()
-                {
-                    self.failed_voices
-                        .lock()
-                        .await
-                        .insert(native_voice.clone(), Instant::now());
-                    config.voice_name = alternative.voice.clone();
-                    output.voice = alternative.voice;
-                    output.fallback = true;
-                }
-                if let Some(send) = sink {
-                    send(SpeechEvent::Started(output.clone()))?;
-                }
-                let (mut sender, mut receiver) = match connection.take() {
-                    Some(value) => value,
-                    None => msedge_tts_split_async().await.map_err(|_| {
-                        anyhow::anyhow!("Edge-Sprachausgabe ist derzeit nicht erreichbar.")
-                    })?,
-                };
-                if sender.send(&escaped, &config).await.is_err() {
-                    if attempt < 2 {
-                        continue;
+            // Retry a piece only before its audio started; never repeat audible text.
+            for (index, escaped) in pieces.iter().enumerate() {
+                let before = audio.len();
+                for attempt in 0..3 {
+                    if attempt > 0
+                        && let Some(alternative) = recovery.take()
+                    {
+                        self.failed_voices
+                            .lock()
+                            .await
+                            .insert(native_voice.clone(), Instant::now());
+                        config.voice_name = alternative.voice.clone();
+                        output.voice = alternative.voice;
+                        output.fallback = true;
                     }
-                    bail!("Edge-Sprachausgabe konnte nicht gestartet werden.");
-                }
-                let mut receive_failed = false;
-                while receiver.can_read().await {
-                    match tokio::time::timeout(Duration::from_secs(12), receiver.read()).await {
-                        Ok(Ok(Some(SynthesizedResponse::AudioBytes(chunk)))) => {
-                            append_audio(&mut audio, &chunk)?;
-                            if !chunk.is_empty()
-                                && let Some(send) = sink
-                            {
-                                send(SpeechEvent::Audio(STANDARD.encode(&chunk)))?;
+                    if let Some(send) = sink
+                        && (index == 0 || attempt > 0)
+                    {
+                        send(SpeechEvent::Started(output.clone()))?;
+                    }
+                    let (mut sender, mut receiver) = match connection.take() {
+                        Some(value) => value,
+                        None => msedge_tts_split_async().await.map_err(|_| {
+                            anyhow::anyhow!("Edge-Sprachausgabe ist derzeit nicht erreichbar.")
+                        })?,
+                    };
+                    if sender.send(escaped, &config).await.is_err() {
+                        if attempt < 2 {
+                            continue;
+                        }
+                        bail!("Edge-Sprachausgabe konnte nicht gestartet werden.");
+                    }
+                    let mut receive_failed = false;
+                    while receiver.can_read().await {
+                        match tokio::time::timeout(Duration::from_secs(12), receiver.read()).await {
+                            Ok(Ok(Some(SynthesizedResponse::AudioBytes(chunk)))) => {
+                                append_audio(&mut audio, &chunk)?;
+                                if !chunk.is_empty()
+                                    && let Some(send) = sink
+                                {
+                                    send(SpeechEvent::Audio(STANDARD.encode(&chunk)))?;
+                                }
+                            }
+                            Ok(Ok(Some(SynthesizedResponse::AudioMetadata(_)))) | Ok(Ok(None)) => {
+                                tokio::task::yield_now().await;
+                            }
+                            Ok(Err(_)) | Err(_) => {
+                                receive_failed = true;
+                                break;
                             }
                         }
-                        Ok(Ok(Some(SynthesizedResponse::AudioMetadata(_)))) | Ok(Ok(None)) => {
-                            tokio::task::yield_now().await;
-                        }
-                        Ok(Err(_)) | Err(_) => {
-                            receive_failed = true;
-                            break;
-                        }
                     }
-                }
-                if !audio.is_empty() {
-                    if receive_failed {
-                        bail!("Edge-Sprachausgabe konnte nicht empfangen werden.");
+                    if audio.len() > before {
+                        if receive_failed {
+                            bail!("Edge-Sprachausgabe konnte nicht empfangen werden.");
+                        }
+                        break;
                     }
-                    break;
-                }
-                if attempt == 2 {
-                    bail!("Edge-Sprachausgabe hat keine Audiodaten geliefert.");
+                    if attempt == 2 {
+                        bail!("Edge-Sprachausgabe hat keine Audiodaten geliefert.");
+                    }
                 }
             }
             if sink.is_none() {
@@ -258,7 +274,7 @@ fn prepare_text(text: &str) -> Result<String> {
         bail!("Kein Text für die Sprachausgabe vorhanden.");
     }
     if text.chars().count() > MAX_TEXT_CHARS {
-        bail!("Die Sprachausgabe unterstützt höchstens 5000 Zeichen.");
+        bail!("Die Sprachausgabe unterstützt höchstens 30.000 Zeichen.");
     }
     if text.chars().any(|c| {
         !matches!(c, '\t' | '\n' | '\r') && (c < ' ' || c == '\u{fffe}' || c == '\u{ffff}')
@@ -713,8 +729,13 @@ mod tests {
         );
         assert!(prepare_text(" \n ").is_err());
         assert!(prepare_text("a\u{0}b").is_err());
-        assert!(prepare_text(&"a".repeat(5001)).is_err());
-        assert!(prepare_text(&"界".repeat(5000)).is_ok());
+        assert!(prepare_text(&"a".repeat(30_001)).is_err());
+        assert!(prepare_text(&"界".repeat(30_000)).is_ok());
+        // Each piece stays far below Edge's 64 KiB message limit, even fully escaped.
+        let worst = "&".repeat(30_000);
+        for (piece, _) in crate::provider::web::chunks(&worst, PIECE_CHARS) {
+            assert!(prepare_text(piece).unwrap().len() <= 18_000);
+        }
     }
     #[test]
     fn never_choose_a_different_locale_or_female_voice() {
