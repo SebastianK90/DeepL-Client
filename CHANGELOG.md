@@ -4,29 +4,29 @@
 
 ## 0.1.21 — 2026-12-11
 
-- PDF-Übersetzung: PDFs aus Firefox oder Chrome („Drucken als PDF“) speichern jeden Buchstaben als eigenes Textobjekt. Die App schickte deshalb einzelne Buchstaben an DeepL, und das Ergebnis blieb in der Ausgangssprache. Direkt aufeinanderfolgende Objekte derselben Zeile mit gleicher Schrift, Größe und Farbe werden jetzt zuerst zu Zeilen zusammengefasst und dann übersetzt (bei der Testseite 265 statt 5.163 Anfragen).
-- Wörter mit Ligaturen (ff, fi, fl) werden nicht mehr verstümmelt.
-- Seiten mit Tausenden Textobjekten werden deutlich schneller geschrieben (Testseite: 3,6 s statt über 3 Minuten).
+- PDF translation: PDFs printed from Firefox or Chrome store every glyph as its own text object, so the app sent single letters to DeepL and the result stayed in the source language. Consecutive objects on the same line with the same font, size and colour are now merged into lines before translation (265 instead of 5,163 requests on the test page).
+- Words with ligatures (ff, fi, fl) are no longer garbled.
+- Pages with thousands of text objects are written much faster (test page: 3.6 s instead of more than 3 minutes).
 
 ## 0.1.20 — 2026-12-11
 
-- „Im Editor öffnen“ während einer laufenden Quick-Assist-Übersetzung: Der Editor blieb manchmal leer, weil seine Anfrage mit „Eine Textverarbeitung läuft bereits.“ abgelehnt wurde. Die zweite Anfrage wartet jetzt, bis die erste fertig ist, und wird dann ausgeführt.
+- “Open in editor” while a Quick Assist translation is still running: the editor sometimes stayed empty because its request was rejected with “Text processing is already in progress.” The second request now waits for the first one to finish and then runs.
 
 ## 0.1.19 — 2026-12-11
 
-- Vorlesen: Die Grenze von 5.000 Zeichen kam von der App, nicht von Edge. Texte bis 30.000 Zeichen werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 3.000 Zeichen geteilt und nahtlos nacheinander vorgelesen. Edge begrenzt nur die Größe einer einzelnen Nachricht (64 KB).
-- Die Zeitgrenze gilt pro Abschnitt, die Audiogrenze liegt bei 32 MB (etwa 90 Minuten).
+- Read aloud: the 5,000-character limit came from the app, not from Edge. Texts of up to 30,000 characters are now split at line or sentence ends into parts of at most 3,000 characters and read one after another without a break. Edge only limits the size of a single message (64 KiB).
+- The time limit now applies per part; the audio limit is 32 MiB (about 90 minutes).
 
 ## 0.1.18 — 2026-12-11
 
-- Web · experimentell (Test): Der kostenlose DeepL-Webübersetzer erlaubt ohne Anmeldung nur 1.500 Zeichen pro Anfrage. Längere Texte (bis 15.000 Zeichen) werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 1.500 Zeichen geteilt, mit 2 Sekunden Pause nacheinander gesendet und wieder zusammengesetzt. Lehnt der Server einen Abschnitt ab, bricht die ganze Übersetzung ab.
-- Bereits übersetzte Abschnitte werden zwischengespeichert. Wird ein langer Text bearbeitet, gehen nur die geänderten Abschnitte erneut an den Server.
+- Web (experimental, trial): without a login, the free DeepL web translator accepts only 1,500 characters per request. Longer texts (up to 15,000 characters) are now split at line or sentence ends into parts of at most 1,500 characters, sent one after another with a 2-second pause and joined again. If the server rejects a part, the whole translation stops.
+- Translated parts are cached, so editing a long text only resends the parts that changed.
 
 ## 0.1.17 — 2026-12-11
 
-- „DeepL API Free“ und „DeepL API Pro“ sind zu einer Option „DeepL API“ zusammengelegt, passend zu den heutigen DeepL-Tarifen (Developer, Growth, Enterprise sowie die alten Free/Pro-Tarife).
-- Die App erkennt am API-Key, welcher Server zuständig ist: Keys mit `:fx` gehen an api-free.deepl.com, alle anderen an api.deepl.com. Lehnt der Server den Key ab (403), wird einmal der andere Server versucht.
-- Bestehende Einstellungen (`api_free`, `api_pro`) werden automatisch übernommen.
+- “DeepL API Free” and “DeepL API Pro” are merged into one “DeepL API” option, matching DeepL’s current plans (Developer, Growth, Enterprise and the legacy Free/Pro plans).
+- The app picks the server from the API key: keys ending in `:fx` use api-free.deepl.com, all others api.deepl.com. If the server rejects the key (403), the other server is tried once.
+- Existing settings (`api_free`, `api_pro`) are migrated automatically.
 
 ## 0.1.16 — 2026-12-11
 
