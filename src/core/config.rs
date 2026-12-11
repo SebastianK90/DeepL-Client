@@ -283,7 +283,11 @@ mod tests {
             let config: Config = toml::from_str(&format!("provider = '{legacy}'")).unwrap();
             assert_eq!(config.provider, ProviderMode::Api);
         }
-        assert!(toml::to_string(&Config::default()).unwrap().contains("provider = \"api\""));
+        assert!(
+            toml::to_string(&Config::default())
+                .unwrap()
+                .contains("provider = \"api\"")
+        );
     }
     #[test]
     fn window_sizes_default_persist_and_reject_out_of_range_values() {
