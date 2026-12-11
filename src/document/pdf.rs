@@ -640,9 +640,13 @@ mod tests {
         assert_eq!(calls, ["Preis", "Guten Tag 2026"]);
         let read = pdfium.load_pdf_from_byte_vec(output, None)?;
         let text = read.pages().get(0)?.text()?.all();
-        // Windows fonts may extract "ń" in decomposed form; the line itself is what matters.
-        assert!(text.contains("dobry 2026"), "{text}");
-        assert!(text.contains("Cena") && !text.contains("Guten"), "{text}");
+        // Windows fonts extract other separators; compare letters and digits only.
+        let plain: String = text.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        assert!(plain.contains("dobry2026"), "{text:?}");
+        assert!(
+            plain.contains("Cena") && !plain.contains("Guten"),
+            "{text:?}"
+        );
         Ok(())
     }
 
