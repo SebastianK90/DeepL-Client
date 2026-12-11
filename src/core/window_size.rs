@@ -1,6 +1,3 @@
-// Default main window size in logical pixels, capped to the monitor in `main_inner_size`.
-pub const MAIN_OUTER_LOGICAL: (f64, f64) = (1140., 760.);
-
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResizeEdge {
@@ -87,11 +84,13 @@ pub fn quick_resize_rect(
     }
 }
 
-/// `work_area` is the monitor's usable size in physical pixels, if known.
+/// Physical inner size for the main window: the configured logical content size,
+/// capped so the whole window (with its frame) fits 92 % of the monitor work area.
 pub fn main_inner_size(
     scale: f64,
     outer: (u32, u32),
     inner: (u32, u32),
+    content: (u32, u32),
     work_area: Option<(u32, u32)>,
 ) -> (u32, u32) {
     let frame = (
@@ -99,18 +98,18 @@ pub fn main_inner_size(
         outer.1.saturating_sub(inner.1),
     );
     let mut target = (
-        (MAIN_OUTER_LOGICAL.0 * scale).round().max(1.) as u32,
-        (MAIN_OUTER_LOGICAL.1 * scale).round().max(1.) as u32,
+        (f64::from(content.0) * scale).round().max(1.) as u32,
+        (f64::from(content.1) * scale).round().max(1.) as u32,
     );
-    // Keep a margin on small or heavily scaled screens instead of overflowing them.
     if let Some((width, height)) = work_area {
-        target.0 = target.0.min(width.saturating_mul(92) / 100);
-        target.1 = target.1.min(height.saturating_mul(92) / 100);
+        target.0 = target
+            .0
+            .min((width.saturating_mul(92) / 100).saturating_sub(frame.0));
+        target.1 = target
+            .1
+            .min((height.saturating_mul(92) / 100).saturating_sub(frame.1));
     }
-    (
-        target.0.saturating_sub(frame.0).max(1),
-        target.1.saturating_sub(frame.1).max(1),
-    )
+    (target.0.max(1), target.1.max(1))
 }
 
 #[cfg(test)]
@@ -211,23 +210,34 @@ mod tests {
     }
     #[test]
     fn reference_size_accounts_for_windows_chrome_and_dpi() {
-        let inner = main_inner_size(1.5, (1792, 1260), (1770, 1200), None);
-        assert_eq!(inner, (1688, 1080));
-        assert_eq!((inner.0 + 22, inner.1 + 60), (1710, 1140));
+        let inner = main_inner_size(1.5, (1792, 1260), (1770, 1200), (1140, 760), None);
+        assert_eq!(inner, (1710, 1140));
         assert_eq!(
-            main_inner_size(1., (1196, 839), (1180, 800), None),
-            (1124, 721)
+            main_inner_size(1., (1196, 839), (1180, 800), (1300, 900), None),
+            (1300, 900)
         );
     }
     #[test]
     fn reference_size_stays_inside_a_small_or_scaled_work_area() {
         // 1920x1080 at 150 % with a 48 px panel: height is capped, width fits.
-        let inner = main_inner_size(1.5, (1792, 1260), (1770, 1200), Some((1920, 1032)));
-        assert_eq!(inner, (1688, 949 - 60));
-        // A roomy monitor does not change the default size.
+        let inner = main_inner_size(
+            1.5,
+            (1792, 1260),
+            (1770, 1200),
+            (1140, 760),
+            Some((1920, 1032)),
+        );
+        assert_eq!(inner, (1710, 949 - 60));
+        // A roomy monitor does not change the configured size.
         assert_eq!(
-            main_inner_size(1., (1196, 839), (1180, 800), Some((2560, 1400))),
-            (1124, 721)
+            main_inner_size(
+                1.,
+                (1196, 839),
+                (1180, 800),
+                (1140, 760),
+                Some((2560, 1400))
+            ),
+            (1140, 760)
         );
     }
 }

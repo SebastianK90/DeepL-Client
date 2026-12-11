@@ -40,6 +40,35 @@ pub enum QuickPositionPolicy {
     Centered,
     MouseCursor,
 }
+/// Window content size in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSize {
+    pub width: u32,
+    pub height: u32,
+}
+impl WindowSize {
+    pub const MAIN_MIN: Self = Self {
+        width: 760,
+        height: 580,
+    };
+    pub const QUICK_MIN: Self = Self {
+        width: 492,
+        height: 292,
+    };
+    const MAX: Self = Self {
+        width: 7680,
+        height: 4320,
+    };
+    pub fn clamp(self, min: Self) -> Self {
+        Self {
+            width: self.width.clamp(min.width, Self::MAX.width),
+            height: self.height.clamp(min.height, Self::MAX.height),
+        }
+    }
+    fn valid(self, min: Self) -> bool {
+        self.clamp(min) == self
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedPosition {
     pub x: i32,
@@ -65,6 +94,8 @@ pub struct Config {
     pub ui_language: String,
     pub quick_position_policy: QuickPositionPolicy,
     pub quick_position: Option<SavedPosition>,
+    pub main_size: WindowSize,
+    pub quick_size: WindowSize,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -84,6 +115,14 @@ impl Default for Config {
             ui_language: "de".into(),
             quick_position_policy: QuickPositionPolicy::RememberLast,
             quick_position: None,
+            main_size: WindowSize {
+                width: 1140,
+                height: 760,
+            },
+            quick_size: WindowSize {
+                width: 630,
+                height: 384,
+            },
         }
     }
 }
@@ -127,6 +166,11 @@ impl Config {
         anyhow::ensure!(
             self.target != "AUTO" && super::LANGUAGES.contains(&self.target.as_str()),
             "Ungültige Zielsprache."
+        );
+        anyhow::ensure!(
+            self.main_size.valid(WindowSize::MAIN_MIN)
+                && self.quick_size.valid(WindowSize::QUICK_MIN),
+            "Ungültige Fenstergröße."
         );
         Ok(())
     }
@@ -230,6 +274,24 @@ mod tests {
         assert_eq!(
             serde_json::to_value(store.load_config().unwrap()).unwrap()["start_in_tray"],
             false
+        );
+    }
+    #[test]
+    fn window_sizes_default_persist_and_reject_out_of_range_values() {
+        let old: Config = toml::from_str("theme = 'dark'").unwrap();
+        assert_eq!((old.main_size.width, old.quick_size.height), (1140, 384));
+        let mut config = Config::default();
+        config.quick_size = WindowSize {
+            width: 900,
+            height: 500,
+        };
+        let saved: Config = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(saved.quick_size, config.quick_size);
+        config.main_size.width = 100;
+        assert!(config.validate().is_err());
+        assert_eq!(
+            config.main_size.clamp(WindowSize::MAIN_MIN).width,
+            WindowSize::MAIN_MIN.width
         );
     }
     #[test]

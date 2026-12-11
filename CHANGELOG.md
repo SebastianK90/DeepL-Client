@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.14 — 2026-12-11
+
+- Set the window size of the editor and of Quick Assist in Settings (width × height in logical pixels). Changes apply immediately.
+- Resizing a window by dragging its edge now saves that size, so both windows reopen at the size you left them, also after a restart. Maximized windows are not saved as the default size. The size is still limited to the screen.
+
 ## 0.1.13 — 2026-12-11
 
 - Open Quick Assist about 12 % larger by default (630 × 384 instead of 560 × 340 logical pixels). The minimum size and a size changed during the session are unchanged.

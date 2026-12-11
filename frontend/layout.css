@@ -34,3 +34,4 @@
 /* Never let the text fields collapse: keep three lines and scroll the page when the window is too small. */
 .app-shell main{overflow:auto}.app-shell .text-panel textarea,.app-shell .text-panel #result-display{min-height:calc(3 * 1.6em)}
 @media(max-height:560px){.context-strip{display:none}.app-shell main{height:calc(100vh - 62px);padding-top:10px;padding-bottom:6px}.language-bar{height:50px;min-height:50px}.panel-label{min-height:26px;margin-bottom:6px}.text-panel{padding-top:8px;padding-bottom:6px}.app-shell .workspace-actions{padding:8px 22px;min-height:0}.below-workspace,.app-shell footer{display:none}}
+.size-field{display:flex;align-items:center;gap:8px}.size-field input{min-width:0}.size-field span{color:var(--muted)}

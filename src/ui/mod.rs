@@ -4,7 +4,8 @@ use crate::{
     core::{
         Translation, TranslationRequest,
         config::{
-            Config, ProviderMode, QuickPositionPolicy, SavedPosition, Storage, WorkMode, key_entry,
+            Config, ProviderMode, QuickPositionPolicy, SavedPosition, Storage, WindowSize,
+            WorkMode, key_entry,
         },
         history::{self, HistoryEntry},
         placement::{WorkArea, place_quick},
@@ -58,6 +59,8 @@ pub struct AppState {
     replacement_target: Mutex<Option<crate::replacement::Target>>,
     replacement_busy: tokio::sync::Semaphore,
     move_revision: AtomicU64,
+    // Debounces saving a dragged size: index 0 = main, 1 = quick.
+    size_revision: [AtomicU64; 2],
     quick_read_revision: AtomicU64,
     quick_dragging: AtomicBool,
     #[cfg(target_os = "linux")]
@@ -233,8 +236,25 @@ fn save_settings(
         .storage
         .save_config(&config)
         .map_err(|e| e.to_string())?;
+    let resized = [
+        (
+            "main",
+            current.main_size != config.main_size,
+            config.main_size,
+        ),
+        (
+            "quick",
+            current.quick_size != config.quick_size,
+            config.quick_size,
+        ),
+    ];
     *current = config.clone();
     drop(current);
+    for (label, changed, size) in resized {
+        if changed && let Some(window) = app.get_webview_window(label) {
+            let _ = window.set_size(tauri::LogicalSize::new(size.width, size.height));
+        }
+    }
     update_tray(&app, config.provider);
     let _ = app.emit("settings-changed", &config);
     Ok(())
@@ -762,17 +782,9 @@ fn position_quick(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-    // Preserve the user's current size when reopening, clamped to this monitor.
-    let current = window
-        .inner_size()
-        .ok()
-        .map(|size| size.to_logical::<f64>(window.scale_factor().unwrap_or(scale)));
-    let width = current
-        .map_or(630.0, |s| s.width)
-        .min(f64::from(area.size.width) / scale);
-    let height = current
-        .map_or(384.0, |s| s.height)
-        .min(f64::from(area.size.height) / scale);
+    // The configured size also holds the last size the user dragged; clamp it to this monitor.
+    let width = f64::from(config.quick_size.width).min(f64::from(area.size.width) / scale);
+    let height = f64::from(config.quick_size.height).min(f64::from(area.size.height) / scale);
     let size = (
         (width * scale).round() as u32,
         (height * scale).round() as u32,
@@ -833,6 +845,67 @@ fn save_quick_position(app: tauri::AppHandle, position: tauri::PhysicalPosition<
                     "Die Fensterposition konnte nicht gespeichert werden.",
                 );
             }
+        }
+    });
+}
+
+/// Remembers a window size the user dragged, so it becomes the size used next time.
+fn save_window_size(window: &tauri::Window) {
+    let main = window.label() == "main";
+    if (!main && window.label() != "quick")
+        || window.is_maximized().unwrap_or(true)
+        || window.is_minimized().unwrap_or(true)
+    {
+        return;
+    }
+    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
+        return;
+    };
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
+    let logical = size.to_logical::<f64>(scale);
+    let size = WindowSize {
+        width: logical.width.round() as u32,
+        height: logical.height.round() as u32,
+    }
+    .clamp(if main {
+        WindowSize::MAIN_MIN
+    } else {
+        WindowSize::QUICK_MIN
+    });
+    let app = window.app_handle().clone();
+    let slot = usize::from(!main);
+    let revision = app.state::<AppState>().size_revision[slot]
+        .fetch_add(1, Ordering::Relaxed)
+        .wrapping_add(1);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        let state = app.state::<AppState>();
+        if state.size_revision[slot].load(Ordering::Relaxed) != revision {
+            return;
+        }
+        let Ok(mut config) = state.config.lock() else {
+            return;
+        };
+        let mut next = config.clone();
+        if main {
+            next.main_size = size;
+        } else {
+            next.quick_size = size;
+        }
+        if next.main_size == config.main_size && next.quick_size == config.quick_size {
+            return;
+        }
+        if state.storage.save_config(&next).is_ok() {
+            *config = next.clone();
+            drop(config);
+            let _ = app.emit("settings-changed", next);
+        } else {
+            let _ = app.emit(
+                "notice",
+                "Die Fenstergröße konnte nicht gespeichert werden.",
+            );
         }
     });
 }
@@ -980,6 +1053,7 @@ pub fn run() -> Result<()> {
         replacement_target: Mutex::new(None),
         replacement_busy: tokio::sync::Semaphore::new(1),
         move_revision: AtomicU64::new(0),
+        size_revision: [AtomicU64::new(0), AtomicU64::new(0)],
         quick_read_revision: AtomicU64::new(0),
         quick_dragging: AtomicBool::new(false),
         #[cfg(target_os = "linux")]
@@ -1066,10 +1140,17 @@ pub fn run() -> Result<()> {
                                 monitor.work_area().size.height,
                             )
                         });
+                let content = app
+                    .state::<AppState>()
+                    .config
+                    .lock()
+                    .map(|c| c.main_size)
+                    .unwrap_or(Config::default().main_size);
                 let (width, height) = crate::core::window_size::main_inner_size(
                     scale,
                     (outer.width, outer.height),
                     (inner.width, inner.height),
+                    (content.width, content.height),
                     work_area,
                 );
                 main.set_size(tauri::PhysicalSize::new(width, height))?;
@@ -1128,6 +1209,9 @@ pub fn run() -> Result<()> {
                 && let WindowEvent::Moved(position) = event
             {
                 save_quick_position(window.app_handle().clone(), *position);
+            }
+            if matches!(event, WindowEvent::Resized(_)) {
+                save_window_size(window);
             }
             if window.label() == "quick" && matches!(event, WindowEvent::Focused(false)) {
                 if window
