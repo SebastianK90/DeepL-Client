@@ -159,9 +159,12 @@ async fn process_text(
     } else {
         request.validate()?;
     }
+    // Quick Assist and the editor may overlap (e.g. "Open in editor" while Quick still
+    // translates). Each window sends one request at a time, so wait instead of refusing.
     let _permit = state
         .busy
-        .try_acquire()
+        .acquire()
+        .await
         .map_err(|_| "Eine Textverarbeitung läuft bereits.".to_string())?;
     remember_mode(app.clone(), state.clone(), mode)?;
     let config = lock(&state.config)?.clone();

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.20 — 2026-12-11
+
+- „Im Editor öffnen“ während einer laufenden Quick-Assist-Übersetzung: Der Editor blieb manchmal leer, weil seine Anfrage mit „Eine Textverarbeitung läuft bereits.“ abgelehnt wurde. Die zweite Anfrage wartet jetzt, bis die erste fertig ist, und wird dann ausgeführt.
+
 ## 0.1.19 — 2026-12-11
 
 - Vorlesen: Die Grenze von 5.000 Zeichen kam von der App, nicht von Edge. Texte bis 30.000 Zeichen werden jetzt an Zeilen- oder Satzenden in Abschnitte zu höchstens 3.000 Zeichen geteilt und nahtlos nacheinander vorgelesen. Edge begrenzt nur die Größe einer einzelnen Nachricht (64 KB).

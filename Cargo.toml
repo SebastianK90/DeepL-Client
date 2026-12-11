@@ -1,6 +1,6 @@
 [package]
 name = "deepl-client"
-version = "0.1.19"
+version = "0.1.20"
 edition = "2024"
 license = "MIT"
 description = "Independent Windows and Linux desktop translation client with Quick Assist, local OCR and document translation"
