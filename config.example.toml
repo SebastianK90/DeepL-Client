@@ -1,6 +1,6 @@
 # The actual storage location is resolved through directories::ProjectDirs.
 # API keys belong exclusively in the operating system's credential store.
-provider = "api_free" # api_free | api_pro | web
+provider = "api" # api | web; the API key selects the free or paid DeepL server
 source = "AUTO"
 target = "DE"
 theme = "light" # light | dark | system

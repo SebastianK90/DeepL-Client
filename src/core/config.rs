@@ -9,9 +9,10 @@ use std::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderMode {
+    /// Official DeepL API; the key decides between the free and paid endpoint.
     #[default]
-    ApiFree,
-    ApiPro,
+    #[serde(alias = "api_free", alias = "api_pro")]
+    Api,
     Web,
 }
 
@@ -100,7 +101,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            provider: ProviderMode::ApiFree,
+            provider: ProviderMode::Api,
             source: "AUTO".into(),
             target: "DE".into(),
             theme: "light".into(),
@@ -275,6 +276,14 @@ mod tests {
             serde_json::to_value(store.load_config().unwrap()).unwrap()["start_in_tray"],
             false
         );
+    }
+    #[test]
+    fn legacy_free_and_pro_settings_become_the_single_api_provider() {
+        for legacy in ["api_free", "api_pro", "api"] {
+            let config: Config = toml::from_str(&format!("provider = '{legacy}'")).unwrap();
+            assert_eq!(config.provider, ProviderMode::Api);
+        }
+        assert!(toml::to_string(&Config::default()).unwrap().contains("provider = \"api\""));
     }
     #[test]
     fn window_sizes_default_persist_and_reject_out_of_range_values() {

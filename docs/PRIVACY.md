@@ -1,6 +1,6 @@
 # Data handling
 
-- Translation sends source text to the selected DeepL API or experimental web provider. API Free/Pro uses a user-supplied key.
+- Translation sends source text to the selected DeepL API or experimental web provider. The DeepL API uses a user-supplied key.
 - Write, contextual alternatives and dictionary lookup use external DeepL services. Interactive alternatives and dictionary operations may use the web service even when translation uses the API.
 - Text-to-speech sends the selected text to Microsoft Edge's speech service. Audio is held in memory for playback.
 - Image OCR and screenshot OCR run locally. The recognized text is then used by the translation flow. Images are not uploaded by the OCR path.

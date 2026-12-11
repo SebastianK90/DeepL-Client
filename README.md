@@ -4,7 +4,7 @@ Independent desktop translation client for **Windows x64** and **Linux x64**, bu
 
 ## Features
 
-- Translation through DeepL API Free/Pro or an experimental web provider.
+- Translation through the DeepL API (any plan; the key selects the free or paid server) or an experimental web provider.
 - Write mode, contextual alternatives and dictionary lookup.
 - Resizable Quick Assist with a searchable language menu, copy and edit actions.
 - Local image OCR, screenshot area selection and file drag and drop.

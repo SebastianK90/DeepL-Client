@@ -170,7 +170,7 @@ async fn process_text(
     let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
         &state.web
     } else {
-        api = ApiProvider::new(state.api_client.clone(), config.provider);
+        api = ApiProvider::new(state.api_client.clone());
         &api
     };
     let result = match mode {
@@ -923,8 +923,7 @@ fn update_tray(app: &tauri::AppHandle, mode: ProviderMode) {
             let _ = tray.set_menu(Some(menu));
         }
         let label = match mode {
-            ProviderMode::ApiFree => "API Free",
-            ProviderMode::ApiPro => "API Pro",
+            ProviderMode::Api => "DeepL API",
             ProviderMode::Web => tray_words(&language)[3],
         };
         let _ = tray.set_tooltip(Some(format!("DeepL Client · {label}")));
@@ -1246,7 +1245,7 @@ mod access_tests {
     #[test]
     fn quick_settings_cannot_change_global_preferences_or_restore_stale_values() {
         let current = Config {
-            provider: ProviderMode::ApiPro,
+            provider: ProviderMode::Api,
             theme: "dark".into(),
             ui_language: "en".into(),
             history_enabled: false,

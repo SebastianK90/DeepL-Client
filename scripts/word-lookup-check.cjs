@@ -44,7 +44,7 @@ const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),
   const app=await browser.newPage({viewport:{width:974,height:611}});const appErrors=[];app.on('pageerror',e=>appErrors.push(e.message));
   await app.addInitScript(()=>{
    window.calls=[];window.listeners={};window.players=[];window.Audio=class{constructor(){window.players.push(this);}async play(){}pause(){this.paused=true;}};
-   let config={provider:'api_free',source:'AUTO',target:'EN-GB',theme:'light',history_enabled:true,hotkey_ms:350,quick_mode_policy:'remember_last',last_mode:'translate',write_language:'DE',write_style:'simple',ui_language:'de',quick_position_policy:'remember_last'};
+   let config={provider:'api',source:'AUTO',target:'EN-GB',theme:'light',history_enabled:true,hotkey_ms:350,quick_mode_policy:'remember_last',last_mode:'translate',write_language:'DE',write_style:'simple',ui_language:'de',quick_position_policy:'remember_last'};
    const history=[{id:'history-1',created_at:1760000000,favorite:false,mode:'translate',request:{text:'Historisches Original',source:'DE',target:'EN-GB',style:'default'},translation:{text:'Historic window.',detected_source:'DE'}}];
    window.__TAURI__={event:{listen:async(name,handler)=>window.listeners[name]=handler},core:{invoke:async(name,args={})=>{window.calls.push({name,args});
     if(name==='bootstrap')return {config,history,key_present:false,quick_text:'',hotkey_status:'test'};

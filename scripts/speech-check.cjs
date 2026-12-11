@@ -8,7 +8,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
    window.calls=[];window.listeners={};window.players=[];window.playCount=0;window.pauseCount=0;window.revoked=0;
    const originalRevoke=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=url=>{window.revoked++;originalRevoke(url);};
    window.Audio=class{constructor(src){this.src=src;window.players.push(this);}async play(){if(window.failPlay)throw new Error('decoder failure');window.playCount++;}pause(){window.pauseCount++;}};
-   let config={provider:'api_free',source:'AUTO',target:'DE',theme:'light',hotkey_ms:350,history_enabled:true,write_language:'DE',write_style:'simple',ui_language:'de',last_mode:'translate',quick_mode_policy:'remember_last',quick_position_policy:'remember_last'};
+   let config={provider:'api',source:'AUTO',target:'DE',theme:'light',hotkey_ms:350,history_enabled:true,write_language:'DE',write_style:'simple',ui_language:'de',last_mode:'translate',quick_mode_policy:'remember_last',quick_position_policy:'remember_last'};
    window.__TAURI__={event:{listen:async(name,fn)=>{window.listeners[name]=fn;}},core:{invoke:async(name,args={})=>{window.calls.push({name,args});
     if(name==='bootstrap')return{config,history:[],key_present:false,quick_text:'',hotkey_status:'test'};
     if(name==='begin_speech_session')return 7;

@@ -11,7 +11,7 @@ const isOverlay = new URLSearchParams(location.search).has('overlay');
 const native = Boolean(window.__TAURI__);
 const invoke = (command, args = {}) => native ? window.__TAURI__.core.invoke(command, args) : Promise.reject(new Error('Bitte die Desktop-App mit cargo run starten. Die Browseransicht zeigt nur die Oberfläche.'));
 import {languages, writeLanguages, languageChoices} from './languages.js';
-let config = {provider:'api_free',source:'AUTO',target:'DE',theme:'light',history_enabled:true,start_in_tray:true,hotkey_ms:350,quick_mode_policy:'remember_last',last_mode:'translate',write_language:'DE',write_style:'simple',ui_language:'de',quick_position_policy:'remember_last'};
+let config = {provider:'api',source:'AUTO',target:'DE',theme:'light',history_enabled:true,start_in_tray:true,hotkey_ms:350,quick_mode_policy:'remember_last',last_mode:'translate',write_language:'DE',write_style:'simple',ui_language:'de',quick_position_policy:'remember_last'};
 const writingStyles={default:['Standard','Grammatik und Formulierungen verbessern, ohne einen bestimmten Schreibstil vorzugeben.'],simple:['Einfach','Kurze Sätze, verständliche Worte und eine klare Aussage.'],business:['Geschäftlich','Professionell formuliert – für E-Mails, Angebote und deinen Arbeitsalltag.'],academic:['Akademisch','Präzise und sachlich formuliert – mit einer strukturierten Ausdrucksweise.'],casual:['Locker','Unkompliziert, natürlich und nahbar. So, wie du dich unterhältst.']};
 const styleLanguages=['DE','EN','EN-GB','EN-US','FR','ES','IT','PT','PT-BR','PT-PT'];
 const effectiveStyle=()=>styleLanguages.includes(config.write_language)?config.write_style:'default';
@@ -49,7 +49,7 @@ function refreshSpeechButtons(){
   wordLookup.refreshSpeech();
 }
 const nameOf = code => {if(!code)return '';if(code.toUpperCase()==='AUTO')return t('Automatisch erkennen');try{return new Intl.DisplayNames([currentLocale()],{type:'language'}).of(code.toLowerCase());}catch{return code;}};
-const modes = {api_free:'API Free',api_pro:'API Pro',web:t('Web · experimentell')};
+const modes = {api:'DeepL API',web:t('Web · experimentell')};
 function errorText(e) { return e instanceof Error ? e.message : String(e); }
 function notify(text) { $('toast').textContent = localizedError(text); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000); }
 function applyTheme() { document.documentElement.dataset.theme = config.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : config.theme; }
@@ -293,7 +293,7 @@ $('show-history').onclick = ()=>setView('history');
 $('clear-history').onclick = async()=> {if(!entries.length)return;if(confirm(t('Den gesamten Übersetzungsverlauf einschließlich Favoriten löschen?')))try{await invoke('clear_history');}catch(e){notify(errorText(e));}};
 $('licenses-open').onclick=async()=>{try{const text=await invoke('third_party_licenses');$('licenses-text').textContent=text;$('licenses-dialog').showModal();}catch(e){notify(errorText(e));}};
 $('theme-toggle').onclick = async()=> {config.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';applyTheme();try{await persist();}catch(e){notify(errorText(e));}};
-function providerInfo() { $('provider-info').textContent = $('provider').value === 'web' ? t('Translate und Write über das experimentelle OneShot-Backend ohne API-Key. Server können Anfragen ablehnen.') : t('Offizielle REST-API. Write benötigt eine entsprechende API-Berechtigung; ein Übersetzungs-Key allein garantiert keinen Write-Zugang.'); }
+function providerInfo() { $('provider-info').textContent = $('provider').value === 'web' ? t('Translate und Write über das experimentelle OneShot-Backend ohne API-Key. Server können Anfragen ablehnen.') : t('Offizielle REST-API für alle Tarife (Developer, Growth, Free, Pro). Am API-Key erkennt die App, ob der kostenlose oder der bezahlte Server zuständig ist. Write benötigt einen Tarif mit Write-Zugang.'); }
 $('settings-open').onclick = ()=> {wordLookup.close();$('ui-language').value=config.ui_language;$('provider').value=config.provider;$('theme').value=config.theme;$('hotkey-ms').value=config.hotkey_ms;$('quick-mode-policy').value=config.quick_mode_policy;$('quick-position-policy').value=config.quick_position_policy;$('main-width').value=config.main_size?.width??1140;$('main-height').value=config.main_size?.height??760;$('quick-width').value=config.quick_size?.width??630;$('quick-height').value=config.quick_size?.height??384;$('history-enabled').checked=config.history_enabled;$('start-in-tray').checked=config.start_in_tray;providerInfo();$('settings-dialog').showModal();};
 $('ui-language').onchange=async()=>{const previous=config.ui_language;config.ui_language=$('ui-language').value;syncLabels();count();renderHistory();providerInfo();try{await persist();notify(t('Einstellungen gespeichert.'));}catch(e){config.ui_language=previous;$('ui-language').value=previous;syncLabels();renderHistory();notify(errorText(e));}};
 $('quick-settings').onclick=()=>invoke('open_main',{request:null,translation:null,mode:null,settings:true}).catch(e=>notify(errorText(e)));

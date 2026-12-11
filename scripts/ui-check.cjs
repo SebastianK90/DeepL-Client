@@ -41,7 +41,7 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
   // Explicit IPC test double: test async races and safe rendering, never claim a native run.
   const nativeMock=()=>{
     window.testCalls=[];window.listeners={};
-    const defaults={provider:'api_free',source:'AUTO',target:'DE',theme:'light',hotkey_ms:350,history_enabled:true,instance_id:'00000000-0000-4000-8000-000000000001',last_mode:'translate',quick_mode_policy:'remember_last',write_language:'DE'};
+    const defaults={provider:'api',source:'AUTO',target:'DE',theme:'light',hotkey_ms:350,history_enabled:true,instance_id:'00000000-0000-4000-8000-000000000001',last_mode:'translate',quick_mode_policy:'remember_last',write_language:'DE'};
     const settings=()=>({...defaults,...JSON.parse(localStorage.getItem('test-config')||'{}')});
     window.__TAURI__={event:{listen:async(name,handler)=>{window.listeners[name]=handler;return()=>{};}},core:{invoke:async(name,args)=>{
       window.testCalls.push({name,args});

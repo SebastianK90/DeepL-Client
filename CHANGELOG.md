@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.17 — 2026-12-11
+
+- „DeepL API Free“ und „DeepL API Pro“ sind zu einer Option „DeepL API“ zusammengelegt, passend zu den heutigen DeepL-Tarifen (Developer, Growth, Enterprise sowie die alten Free/Pro-Tarife).
+- Die App erkennt am API-Key, welcher Server zuständig ist: Keys mit `:fx` gehen an api-free.deepl.com, alle anderen an api.deepl.com. Lehnt der Server den Key ab (403), wird einmal der andere Server versucht.
+- Bestehende Einstellungen (`api_free`, `api_pro`) werden automatisch übernommen.
+
 ## 0.1.16 — 2026-12-11
 
 - Text length depends on the selected service. Web (experimental) keeps 5,000 characters per request. DeepL API Free and Pro accept up to 100,000 characters, limited by DeepL's 128 KiB request size, so very long texts with many non-Latin characters can hit the size limit earlier. The character counter shows the limit of the selected service.

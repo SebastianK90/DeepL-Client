@@ -125,20 +125,20 @@ mod limit_tests {
         let web = request("a".repeat(5_001));
         assert!(web.validate().is_ok());
         assert!(web.validate_for(ProviderMode::Web).is_err());
-        assert!(web.validate_for(ProviderMode::ApiFree).is_ok());
+        assert!(web.validate_for(ProviderMode::Api).is_ok());
         let ascii = request("a".repeat(super::MAX_CHARS));
         assert!(ascii.validate().is_ok());
-        assert!(ascii.validate_for(ProviderMode::ApiPro).is_ok());
+        assert!(ascii.validate_for(ProviderMode::Api).is_ok());
         // Umlauts take two UTF-8 bytes: 100,000 of them are 200 KB.
         assert!(
             request("ä".repeat(super::MAX_CHARS))
-                .validate_for(ProviderMode::ApiPro)
+                .validate_for(ProviderMode::Api)
                 .is_err()
         );
         // JSON escaping counts: newlines become two bytes in the request body.
         assert!(
             request("a\n".repeat(45_000))
-                .validate_for(ProviderMode::ApiFree)
+                .validate_for(ProviderMode::Api)
                 .is_err()
         );
         assert!(
@@ -149,12 +149,12 @@ mod limit_tests {
         // 50,000 CJK characters are 150 KB and exceed the 128 KiB request.
         assert!(
             request("界".repeat(50_000))
-                .validate_for(ProviderMode::ApiFree)
+                .validate_for(ProviderMode::Api)
                 .is_err()
         );
         assert!(
             request("界".repeat(40_000))
-                .validate_for(ProviderMode::ApiFree)
+                .validate_for(ProviderMode::Api)
                 .is_ok()
         );
     }
