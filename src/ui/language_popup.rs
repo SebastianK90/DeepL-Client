@@ -17,6 +17,8 @@ pub(super) struct NativeChoice {
 pub(super) struct PopupData {
     session: PopupSession,
     mode: WorkMode,
+    // Choosing the source language (Translate only, allows AUTO) instead of the target.
+    source: bool,
     placement: Option<PopupPlacement>,
     geometry: Option<PopupGeometry>,
 }
@@ -34,6 +36,7 @@ pub(super) struct PopupContext {
     revision: u64,
     open: bool,
     mode: WorkMode,
+    source: bool,
     selected: String,
     ui_language: String,
     theme: String,
@@ -64,6 +67,16 @@ pub(super) fn setup(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+pub(super) fn selected(config: &crate::core::config::Config, mode: WorkMode, source: bool) -> &str {
+    if source {
+        &config.source
+    } else if mode == WorkMode::Write {
+        &config.write_language
+    } else {
+        &config.target
+    }
+}
+
 #[tauri::command]
 pub(super) async fn language_popup_state(
     state: State<'_, AppState>,
@@ -74,11 +87,8 @@ pub(super) async fn language_popup_state(
         revision: popup.session.revision,
         open: popup.session.is_open,
         mode: popup.mode,
-        selected: if popup.mode == WorkMode::Write {
-            config.write_language.clone()
-        } else {
-            config.target.clone()
-        },
+        source: popup.source,
+        selected: selected(&config, popup.mode, popup.source).to_owned(),
         ui_language: config.ui_language.clone(),
         theme: config.theme.clone(),
         placement: popup.placement,
@@ -93,10 +103,12 @@ pub(super) async fn open_language_popup(
     anchor: Anchor,
     choices: Option<Vec<NativeChoice>>,
     placeholder: Option<String>,
+    source: Option<bool>,
 ) -> Result<u64, String> {
     if window.label() != "quick" {
         return Err("Ungültiges Fenster.".into());
     }
+    let source = source.unwrap_or(false) && mode == WorkMode::Translate;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
     if [anchor.x, anchor.y, anchor.width, anchor.height]
@@ -122,6 +134,7 @@ pub(super) async fn open_language_popup(
             anchor,
             choices,
             placeholder.unwrap_or_default(),
+            source,
         )
         .await;
     }
@@ -180,6 +193,7 @@ pub(super) async fn open_language_popup(
             let revision = {
                 let mut data = lock(&state.language_popup)?;
                 data.mode = mode;
+                data.source = source;
                 data.placement = Some(placement);
                 data.geometry = Some(PopupGeometry {
                     anchor: physical,
@@ -199,11 +213,8 @@ pub(super) async fn open_language_popup(
                 revision,
                 open: true,
                 mode,
-                selected: if mode == WorkMode::Write {
-                    config.write_language
-                } else {
-                    config.target
-                },
+                source,
+                selected: selected(&config, mode, source).to_owned(),
                 ui_language: config.ui_language,
                 theme: config.theme,
                 placement: Some(placement),
@@ -368,15 +379,23 @@ pub(super) fn choose(app: &tauri::AppHandle, revision: u64, code: String) -> Res
             return Err("Diese Quick-Assist-Sitzung ist nicht mehr aktuell.".into());
         }
         mode = popup.mode;
-        if code == "AUTO"
+        let source = popup.source;
+        if (code == "AUTO" && !source)
             || !crate::core::LANGUAGES.contains(&code.as_str())
             || (mode == WorkMode::Write && !crate::core::WRITE_LANGUAGES.contains(&code.as_str()))
         {
-            return Err("Ungültige Zielsprache.".into());
+            return Err(if source {
+                "Ungültige Quellsprache."
+            } else {
+                "Ungültige Zielsprache."
+            }
+            .into());
         }
         let mut config = lock(&state.config)?;
         let mut next = config.clone();
-        if mode == WorkMode::Write {
+        if source {
+            next.source = code;
+        } else if mode == WorkMode::Write {
             next.write_language = code;
         } else {
             next.target = code;
@@ -410,10 +429,15 @@ pub(super) fn close_native_revision(app: &tauri::AppHandle, revision: u64) {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn open_native(app: &tauri::AppHandle, mode: WorkMode) -> Result<u64, String> {
+pub(super) fn open_native(
+    app: &tauri::AppHandle,
+    mode: WorkMode,
+    source: bool,
+) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let mut popup = lock(&state.language_popup)?;
     popup.mode = mode;
+    popup.source = source;
     popup.placement = None;
     popup.geometry = None;
     Ok(popup.session.open())

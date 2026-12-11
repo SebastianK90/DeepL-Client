@@ -9,7 +9,7 @@ function theme(){document.documentElement.dataset.theme=context.theme==='system'
 function orient(placement){document.querySelector('.language-popup-panel').dataset.direction=placement?.above?'above':'below';}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
 function render(){
- visible=languageChoices(context.mode,currentLocale(),$('popup-search').value);active=Math.max(0,Math.min(active,visible.length-1));
+ visible=languageChoices(context.mode,currentLocale(),$('popup-search').value,context.source?t('Automatisch erkennen'):undefined);active=Math.max(0,Math.min(active,visible.length-1));
  $('popup-list').replaceChildren(...visible.map((item,index)=>{const button=document.createElement('button');button.className='popup-option';button.id=`language-${item.code}`;button.type='button';button.tabIndex=-1;button.role='option';button.setAttribute('aria-selected',String(item.code===context.selected));button.classList.toggle('active',index===active);const mark=document.createElement('span');mark.className='popup-check';mark.textContent=item.code===context.selected?'✓':'';mark.setAttribute('aria-hidden','true');button.append(mark,document.createTextNode(item.label));button.onclick=()=>choose(item.code);return button;}));
  $('popup-empty').hidden=visible.length!==0;$('popup-empty').textContent=t('Keine Sprache gefunden.');
  $('popup-search').setAttribute('aria-activedescendant',visible[active]?`language-${visible[active].code}`:'');

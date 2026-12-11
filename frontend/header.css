@@ -14,7 +14,7 @@
 .app-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;background:transparent;border:0;border-radius:5px;text-align:left;font-size:13px;color:var(--ink)}
 .app-menu button:hover{background:var(--tint)}.app-menu .provider-badge{margin:8px;display:flex;font-size:11px}
 .app-shell main{height:calc(100vh - 94px)}.app-shell.history-active main,.app-shell.media-active main{height:calc(100vh - 46px);padding:0}
-.app-shell.media-active .context-strip,.app-shell.media-active main>footer{display:none}
+
 @media(max-width:850px){#account-upgrade{display:none}.app-topbar .top-tab,.history-active .app-topbar .top-tab{padding-left:8px;padding-right:8px}.topbar-accounts button{padding:7px 5px}}
 html[data-theme=dark] .app-topbar .top-tab[aria-selected=true],html[data-theme=dark] .app-topbar .top-tab.active{background:var(--tint);border-color:#71b9f2;color:#c0e2ff}
 

@@ -12,8 +12,8 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(base);await page.waitForSelector('#source-text');
-  assert.equal(await page.locator('#write-style option[value="default"]').count(),0,'Only the four actual writing styles are selectable');
-  assert.equal(await page.locator('#write-style').inputValue(),'simple','Simple is selected by default');
+  assert.equal(await page.locator('[data-style]').count(),4,'Only the four actual writing styles are selectable');
+  assert.equal(await page.locator('[data-style="simple"]').getAttribute('aria-pressed'),'true','Simple is selected by default');
   fs.mkdirSync('docs/screenshots',{recursive:true});
   await page.screenshot({path:'docs/screenshots/light.png',fullPage:true});
   assert.equal(await page.locator('#translate').count(),0);
@@ -68,7 +68,6 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
   assert.equal(await page.locator('#source-language').isDisabled(),true);
   for(const style of ['simple','business','academic','casual']) {
     await page.locator(`[data-style="${style}"]`).click();await page.waitForTimeout(200);
-    assert.equal(await page.locator('#write-style').inputValue(),style);
     assert.equal(await page.evaluate(()=>window.testCalls.filter(x=>x.name==='write').at(-1).args.request.style),style);
     assert.equal(await page.locator(`[data-style="${style}"]`).getAttribute('aria-pressed'),'true');
   }

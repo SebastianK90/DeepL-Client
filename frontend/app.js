@@ -61,14 +61,13 @@ function syncLabels() {
   mediaController.refresh();
   if(wordLookupLocale!==config.ui_language){wordLookupLocale=config.ui_language;wordLookup.refreshLocale();}
   $('source-language').replaceChildren(document.createTextNode(mainMode === 'write' ? t('Originaltext') : nameOf(config.source)), Object.assign(document.createElement('span'),{textContent:mainMode === 'write' ? '' : '⌄'}));
-  $('source-language').disabled = mainMode === 'write'; $('swap').disabled = mainMode === 'write';
+  $('source-language').disabled = mainMode === 'write'; $('swap').disabled = mainMode === 'write';for(const id of ['source-language','swap'])$(id).style.visibility=mainMode==='write'?'hidden':'';$('history-favorites').setAttribute('aria-pressed',String(view==='favorites'));
   $('target-language').replaceChildren(document.createTextNode(nameOf(mainMode === 'write' ? config.write_language : config.target)), Object.assign(document.createElement('span'),{textContent:'⌄'}));
-  $('quick-target-label').textContent = nameOf(quickMode === 'write' ? config.write_language : config.target);
+  $('quick-target-label').textContent = nameOf(quickMode === 'write' ? config.write_language : config.target);syncQuickSource();
   syncQuickLanguages();
   $('app').classList.toggle('write-active',mainMode==='write' && view==='translate');
   $('write-tools').hidden=mainMode!=='write';
   const supported=styleLanguages.includes(config.write_language);
-  $('write-style').value=supported?selectedStyle(config.write_style):'simple';$('write-style').disabled=!supported;
   document.querySelectorAll('[data-style]').forEach(btn=>{btn.disabled=!supported;btn.setAttribute('aria-pressed',String(btn.dataset.style===effectiveStyle()));});
   $('style-language-note').textContent=supported?'':t('Für {language} ist nur die Standardverbesserung verfügbar.',{language:nameOf(config.write_language)});
   $('style-description').textContent=t(writingStyles[effectiveStyle()][1]);
@@ -76,8 +75,8 @@ function syncLabels() {
   $('result-display').title=t(mainMode==='write'?'Wortklick: Wort austauschen und Satz umformulieren.':'Wortklick: Alternativen und Wörterbuch. Dabei werden Original und Übersetzung an den DeepL-Webdienst gesendet.');
   $('result-style-badge').textContent=t(writingStyles[effectiveStyle()][0]);
   $('result-style-badge').hidden=mainMode!=='write'||effectiveStyle()==='default';
-  $('use-result').hidden=mainMode!=='write';$('use-result').disabled=!result;
-  $('quick-edit-label').textContent=t('Bearbeiten in DeepL');
+  $('workspace-actions').hidden=mainMode!=='write';$('use-result').hidden=mainMode!=='write';$('use-result').disabled=!result;
+  $('quick-edit-label').textContent=t('Im Editor öffnen');
   $('quick-copy').querySelector('[data-button-label]').textContent=t('Kopieren');
   $('quick-replace').querySelector('[data-button-label]').textContent=t('Ersetzen');
   const positionLabels={mouse_cursor:'Am Mauszeiger',centered:'Immer mittig zentrieren',remember_last:'Letzte Position merken'};
@@ -86,13 +85,12 @@ function syncLabels() {
   $('quick-position-indicator').title=positionHint;$('quick-position-indicator').setAttribute('aria-label',positionHint);
   for(const icon of $('quick-position-indicator').querySelectorAll('[data-position-policy]'))icon.toggleAttribute('hidden',icon.dataset.positionPolicy!==positionPolicy);
   updateReplaceButton();
-  $('mode-explanation').textContent = mainMode === 'write' ? t('Klarer formuliert. In deiner Sprache.') : t('In einer anderen Sprache auf den Punkt.');
   $('keyboard-hint').textContent=mainMode==='write'?t('Text wird automatisch verbessert.'):t('Text wird automatisch übersetzt.');
   $('source-text').placeholder = mainMode === 'write' ? t('Welchen Text möchtest du verbessern?') : t('Was möchtest du übersetzen?');
   $('result-placeholder').querySelector('p').textContent = mainMode === 'write' ? t('Dein Text. Klarer und stilsicherer.') : t('Hier entsteht deine Übersetzung.');
   for (const area of ['main','quick']) for (const mode of ['translate','write']) $(area+'-mode-'+mode).setAttribute('aria-selected',String((area === 'main' ? mainMode : quickMode) === mode && (area==='quick'||view==='translate')));
   $('quick').classList.toggle('write-active',quickMode === 'write');
-  $('translation-status').textContent=mainBusy?t(mainMode==='write'?'Wird verbessert …':'Wird übersetzt …'):'';
+  $('translation-status').textContent=mainBusy?t(mainMode==='write'?'Wird verbessert …':'Wird übersetzt …'):'';$('keyboard-hint').hidden=mainBusy;
   $('result-display').setAttribute('aria-busy',String(mainBusy));
   $('mode-label').textContent = t(modes[config.provider]);
   $('request-hint').replaceChildren(Object.assign(document.createElement('span'),{className:'status-dot'}), document.createTextNode(config.provider === 'web' ? t('Web-Backend · experimentell') : t('Offizielle DeepL API')));
@@ -206,21 +204,24 @@ async function copy(text,button) {
   catch(e) { notify(errorText(e)); }
 }
 function openLanguage(side) { wordLookup.close();selectionSide = side; $('language-search').value = ''; renderLanguages(); $('language-dialog').showModal(); $('language-search').focus(); }
-let quickLanguageOpen=false,inlineQuickLanguages=false;
-function syncQuickLanguages(){ $('quick-target').setAttribute('aria-expanded',String(quickLanguageOpen)); }
-async function toggleQuickLanguage(){
+let quickLanguageOpen=false,quickLanguageSide='target',inlineQuickLanguages=false;
+function syncQuickLanguages(){ for(const side of ['source','target'])$('quick-'+side).setAttribute('aria-expanded',String(quickLanguageOpen&&quickLanguageSide===side)); }
+// side: 'source' (Translate only, offers automatic detection) or 'target'.
+async function toggleQuickLanguage(side='target'){
+ if(quickLanguageOpen){await invoke('close_language_popup');return;}
+ const source=side==='source'&&quickMode==='translate';
+ const rect=$('quick-'+side).getBoundingClientRect();quickLanguageOpen=true;quickLanguageSide=side;syncQuickLanguages();
+ const anchor={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
  if(inlineQuickLanguages){
-  if(quickLanguageOpen){await invoke('close_language_popup');return;}
-  const rect=$('quick-target').getBoundingClientRect();quickLanguageOpen=true;syncQuickLanguages();
-  try{await invoke('open_language_popup',{mode:quickMode,anchor:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},choices:languageChoices(quickMode,currentLocale()).map(({code,label})=>({code,label})),placeholder:t('Sprache suchen …')});}
-  catch(e){quickLanguageOpen=false;syncQuickLanguages();openLanguage(quickMode==='write'?'write_language':'target');}
+  try{await invoke('open_language_popup',{mode:quickMode,source,anchor,choices:languageChoices(quickMode,currentLocale(),'',source?t('Automatisch erkennen'):undefined).map(({code,label})=>({code,label})),placeholder:t('Sprache suchen …')});}
+  catch(e){quickLanguageOpen=false;syncQuickLanguages();openLanguage(source?'source':quickMode==='write'?'write_language':'target');}
   return;
  }
- if(quickLanguageOpen){await invoke('close_language_popup');return;}
- const rect=$('quick-target').getBoundingClientRect();quickLanguageOpen=true;syncQuickLanguages();
- try{await invoke('open_language_popup',{mode:quickMode,anchor:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}});}catch(e){quickLanguageOpen=false;syncQuickLanguages();notify(errorText(e));}
+ try{await invoke('open_language_popup',{mode:quickMode,source,anchor});}catch(e){quickLanguageOpen=false;syncQuickLanguages();notify(errorText(e));}
 }
-function invalidateQuick() {quickGeneration++;pendingQuick=null;quickResult=null;$('quick-copy').disabled=true;updateReplaceButton();$('quick-output').textContent='';}
+// With automatic detection, show what was detected for the current result.
+function syncQuickSource(){ $('quick-source-label').textContent = config.source==='AUTO' ? (quickResult&&quickMode==='translate'&&quickResult.detected_source ? t('{language} erkannt',{language:nameOf(quickResult.detected_source)}) : t('Automatisch erkennen')) : nameOf(config.source); }
+function invalidateQuick() {quickGeneration++;pendingQuick=null;quickResult=null;syncQuickSource();$('quick-copy').disabled=true;updateReplaceButton();$('quick-output').textContent='';}
 function renderLanguages() {
   const q = $('language-search').value.toLocaleLowerCase();
   const options = languages.filter(([code,name])=>(selectionSide !== 'write_language' || writeLanguages.includes(code)) && (selectionSide !== 'target' || code !== 'AUTO') && `${name} ${code} ${nameOf(code)}`.toLocaleLowerCase().includes(q));
@@ -246,7 +247,7 @@ async function translateQuick(text) {
   try {
     while (pendingQuick) {
       const {token,mode,session,...request} = pendingQuick; pendingQuick = null;
-      try { const response = await invoke(mode,{request,quickSession:session}); if (token === quickGeneration) {quickResult = response;lastDetected = response.detected_source;$('quick-output').textContent = response.text;$('quick-copy').disabled = false;updateReplaceButton();} }
+      try { const response = await invoke(mode,{request,quickSession:session}); if (token === quickGeneration) {quickResult = response;lastDetected = response.detected_source;syncQuickSource();$('quick-output').textContent = response.text;$('quick-copy').disabled = false;updateReplaceButton();} }
       catch(e) { if (token === quickGeneration) $('quick-output').textContent = localizedError(errorText(e)); }
     }
   } finally { quickRunning = false; }
@@ -256,7 +257,7 @@ document.querySelectorAll('[data-view]').forEach(el=>el.addEventListener('click'
 document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click',() => $(el.dataset.close).close()));
 document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}}));
 $('source-language').onclick = () => openLanguage('source'); $('target-language').onclick = () => openLanguage(mainMode==='write'?'write_language':'target');
-$('quick-target').onclick = ()=>toggleQuickLanguage().catch(e=>notify(errorText(e)));
+$('quick-target').onclick = ()=>toggleQuickLanguage('target').catch(e=>notify(errorText(e)));$('quick-source').onclick = ()=>toggleQuickLanguage('source').catch(e=>notify(errorText(e)));
 for(const area of ['main','quick'])for(const mode of ['translate','write'])$(area+'-mode-'+mode).onclick=()=>selectMode(mode).catch(e=>notify(errorText(e)));
 $('language-search').oninput = renderLanguages; $('history-search').oninput = renderHistory;
 $('swap').onclick = swap;
@@ -268,11 +269,11 @@ $('source-text').addEventListener('compositionend',()=>{composing=false;invalida
 $('speak-source').onclick=()=>speech.speak('source',$('source-text').value,sourceSpeechLanguage());
 $('speak-result').onclick=()=>{if(result)speech.speak('result',result.text,mainMode==='write'?config.write_language:config.target);};
 window.addEventListener('beforeunload',()=>speech.stop());
-$('write-style').onchange=()=>selectStyle($('write-style').value);
+
 document.querySelectorAll('[data-style]').forEach(btn=>btn.onclick=()=>selectStyle(btn.dataset.style));
 $('use-result').onclick=()=>{if(result){$('source-text').value=result.text;invalidate();$('source-text').focus();scheduleMain(true);}};
 $('clear-history').prepend(trashIcon());
-$('history-search-toggle').onclick=()=>{const search=$('history-search');search.hidden=!search.hidden;$('history-search-toggle').setAttribute('aria-expanded',String(!search.hidden));if(!search.hidden)search.focus();else{search.value='';renderHistory();}};
+$('history-favorites').onclick=()=>setView(view==='favorites'?'history':'favorites');
 $('back-editor').onclick=()=>setView('translate');
 $('clear').onclick = ()=> {$('source-text').value = '';invalidate();$('source-text').focus();};
 $('paste').onclick = async()=> {const token=generation,resume=mainTimer!==null||pendingMain;cancelMain();try{const text=await invoke('read_clipboard');if(token!==generation)return;$('source-text').value=text;invalidate();$('source-text').focus();scheduleMain(true);}catch(e){if(token===generation){notify(errorText(e));if(resume)scheduleMain();}}};
@@ -304,6 +305,11 @@ $('quick').querySelector('[data-quick-drag]').addEventListener('mousedown',e=>{i
 for(const handle of $('quick').querySelectorAll('[data-quick-resize]'))handle.addEventListener('mousedown',e=>{if(e.button===0&&native){e.preventDefault();e.stopPropagation();invoke('start_quick_resize',{edge:handle.dataset.quickResize}).catch(err=>notify(errorText(err)));}});
 // Ctrl+wheel scales the editor text continuously; Ctrl+0 resets. Stored per user profile.
 if(!isOverlay){let editorScale=1;try{editorScale=Math.min(2.5,Math.max(.6,+localStorage.getItem('editor-scale')||1));}catch{}const applyScale=s=>{editorScale=Math.min(2.5,Math.max(.6,s));document.documentElement.style.setProperty('--editor-scale',editorScale.toFixed(3));try{localStorage.setItem('editor-scale',String(editorScale));}catch{}};applyScale(editorScale);document.addEventListener('wheel',e=>{if(!e.ctrlKey||document.querySelector('dialog[open]'))return;e.preventDefault();applyScale(editorScale*Math.exp(-e.deltaY*.0015));},{passive:false});document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='0'){e.preventDefault();applyScale(1);}});}
+// Main window shortcuts; buttons carry the same hints in their tooltips.
+if(!isOverlay)document.addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||view!=='translate')return;const key=e.key.toLowerCase();
+ if(e.shiftKey&&key==='s'&&!$('swap').disabled){e.preventDefault();swap();}
+ else if(e.shiftKey&&key==='c'&&!$('copy').disabled){e.preventDefault();$('copy').click();}
+ else if(!e.shiftKey&&key==='l'){e.preventDefault();$('target-language').click();}});
 document.addEventListener('keydown',e=> {if(e.key==='Escape' && isOverlay && !document.querySelector('dialog[open]')){if(quickLanguageOpen)invoke('close_language_popup').catch(()=>{});else invoke('hide_quick').catch(()=>{});}if(e.ctrlKey && e.key==='Enter' && !isOverlay && !document.querySelector('dialog[open]')){e.preventDefault();doTranslate();}});
 
 function loadTranslation(payload) {const [request,translation,mode]=payload;cancelMain();generation++;mainMode=mode||'translate';if(mainMode==='write'){config.write_language=request.target;config.write_style=selectedStyle(request.style);}else{config.source=request.source;config.target=request.target;}$('source-text').value=request.text;showResult(translation);syncLabels();count();setView('translate');if(!translation)scheduleMain(true);}

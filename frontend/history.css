@@ -1,4 +1,4 @@
-.app-shell.history-active .context-strip,.app-shell.history-active main>footer{display:none}
+
 html[data-theme=light] .history-active #history-view{--ink:#2b2b2b;--muted:#777;--line:#e1e1e1;--surface:#fff;background:#f5f5f5}
 .app-shell.history-active .app-topbar{height:44px;padding:0 20px;gap:24px}
 .history-active .top-tab{padding:6px 12px}.history-active .app-topbar .brand small{display:none}

@@ -25,6 +25,7 @@ pub(super) async fn open(
     anchor: Anchor,
     choices: Vec<NativeChoice>,
     placeholder: String,
+    source: bool,
 ) -> Result<u64, String> {
     if window.label() != "quick"
         || choices.len() > crate::core::LANGUAGES.len()
@@ -34,7 +35,7 @@ pub(super) async fn open(
     }
     for item in &choices {
         if item.label.chars().count() > 120
-            || item.code == "AUTO"
+            || (item.code == "AUTO" && !source)
             || !crate::core::LANGUAGES.contains(&item.code.as_str())
             || (mode == WorkMode::Write
                 && !crate::core::WRITE_LANGUAGES.contains(&item.code.as_str()))
@@ -57,12 +58,8 @@ pub(super) async fn open(
         .map_err(|e| e.to_string())?
         .ok_or("KDE-Fensterposition nicht verfügbar.")?;
     let config = lock(&app.state::<AppState>().config)?.clone();
-    let revision = language_popup::open_native(&app, mode)?;
-    let selected = if mode == WorkMode::Write {
-        config.write_language
-    } else {
-        config.target
-    };
+    let revision = language_popup::open_native(&app, mode, source)?;
+    let selected = language_popup::selected(&config, mode, source).to_owned();
     let dark = config.theme == "dark";
     let system_theme = config.theme == "system";
     let owner = app.clone();

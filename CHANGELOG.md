@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.1.15 — 2026-12-11
+
+- Quick Assist: choose the source language next to the target, with “Detect automatically” at the top. With automatic detection the button shows the detected language, for example “German detected → English”.
+- More room for text: the slogan bar is gone, and the provider, hint, hotkey and privacy lines are merged into one status line below the editor. At 1140 × 760 the text fields grow from about 308 to 470 px. The Write action bar only appears in Write mode.
+- Quick Assist: “Edit in DeepL” is now “Open in editor”, because it opens this app’s main window.
+- Write: the writing style is chosen with the four style cards only; the duplicate dropdown is removed. The unused source-language button and swap arrow are hidden in Write mode.
+- Images and Files: the language buttons show a chevron like in the editor.
+- Consistent line icons in the menu, for Paste, the history search and favorites.
+- History: the search field is always visible, and Favorites is a filter button in the history instead of a menu entry.
+- Shortcuts in the editor: Ctrl+Shift+S swaps languages, Ctrl+Shift+C copies the result, Ctrl+L opens the target language. Tooltips show the shortcuts.
+
 ## 0.1.14 — 2026-12-11
 
 - Set the window size of the editor and of Quick Assist in Settings (width × height in logical pixels). Changes apply immediately.
