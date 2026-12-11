@@ -166,7 +166,7 @@ pub async fn translate_document(
         let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
             &state.web
         } else {
-            api = ApiProvider::new(config.provider)?;
+            api = ApiProvider::new(state.api_client.clone(), config.provider);
             &api
         };
         let mut cache = HashMap::new();

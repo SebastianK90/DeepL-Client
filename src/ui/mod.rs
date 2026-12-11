@@ -50,6 +50,7 @@ pub struct AppState {
     startup_notice: Mutex<Option<String>>,
     storage: Storage,
     web: WebProvider,
+    api_client: reqwest::Client,
     busy: tokio::sync::Semaphore,
     hotkey_status: Mutex<String>,
     quick_text: Mutex<String>,
@@ -165,7 +166,7 @@ async fn process_text(
     let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
         &state.web
     } else {
-        api = ApiProvider::new(config.provider).map_err(|e| e.to_string())?;
+        api = ApiProvider::new(state.api_client.clone(), config.provider);
         &api
     };
     let result = match mode {
@@ -954,17 +955,23 @@ pub fn run() -> Result<()> {
         context
     };
     let storage = Storage::discover()?;
-    let config = storage.load_config()?;
+    let (config, config_recovered) = storage.load_or_recover_config()?;
     let start_in_tray = config.start_in_tray;
     let loaded_history = history::load_startup(&storage);
     let hotkey_ms = config.hotkey_ms;
     let mode = config.provider;
     let state = AppState {
         web: WebProvider::new(config.instance_id)?,
+        api_client: crate::provider::client(false)?,
         config: Mutex::new(config),
         history: Mutex::new(loaded_history.entries),
         history_writable: loaded_history.writable,
-        startup_notice: Mutex::new(loaded_history.notice.map(str::to_owned)),
+        startup_notice: Mutex::new(
+            config_recovered
+                .then_some(crate::core::config::CONFIG_RECOVERY_NOTICE)
+                .or(loaded_history.notice)
+                .map(str::to_owned),
+        ),
         storage,
         busy: tokio::sync::Semaphore::new(1),
         hotkey_status: Mutex::new("Hotkey wird initialisiert …".into()),

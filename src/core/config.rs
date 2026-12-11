@@ -169,6 +169,21 @@ impl Storage {
             Err(e) => Err(e.into()),
         }
     }
+    /// Like `load_config`, but an unreadable or invalid file is moved aside and
+    /// replaced with defaults, so the app still starts. Returns whether it recovered.
+    pub fn load_or_recover_config(&self) -> Result<(Config, bool)> {
+        match self.load_config() {
+            Ok(config) => Ok((config, false)),
+            // I/O failures (permissions, disk) are not fixed by replacing the file.
+            Err(error) if error.downcast_ref::<std::io::Error>().is_some() => Err(error),
+            Err(_) => {
+                std::fs::rename(&self.config, self.config.with_extension("toml.broken"))?;
+                let config = Config::default();
+                self.save_config(&config)?;
+                Ok((config, true))
+            }
+        }
+    }
     pub fn save_config(&self, config: &Config) -> Result<()> {
         config.validate()?;
         atomic_write(&self.config, toml::to_string_pretty(config)?.as_bytes())
@@ -184,6 +199,8 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
+
+pub const CONFIG_RECOVERY_NOTICE: &str = "Die Einstellungen waren ungültig und wurden als config.toml.broken gesichert. Die App startet mit Standardeinstellungen.";
 
 pub fn key_entry() -> Result<keyring::Entry> {
     Ok(keyring::Entry::new(
@@ -214,6 +231,24 @@ mod tests {
             serde_json::to_value(store.load_config().unwrap()).unwrap()["start_in_tray"],
             false
         );
+    }
+    #[test]
+    fn invalid_config_is_backed_up_and_replaced_with_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Storage {
+            config: dir.path().join("config.toml"),
+            history: dir.path().join("history.json"),
+        };
+        for broken in ["theme = 'Dark'", "future_option = true", "not toml ["] {
+            std::fs::write(&store.config, broken).unwrap();
+            let (config, recovered) = store.load_or_recover_config().unwrap();
+            assert!(recovered, "{broken}");
+            assert_eq!(config.theme, "light");
+            let backup = dir.path().join("config.toml.broken");
+            assert_eq!(std::fs::read_to_string(&backup).unwrap(), broken);
+            assert!(store.load_config().is_ok(), "defaults were written");
+        }
+        assert!(!store.load_or_recover_config().unwrap().1);
     }
     #[test]
     fn selected_style_defaults_to_simple_and_migrates_legacy_unselected() {

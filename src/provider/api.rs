@@ -19,11 +19,12 @@ impl ApiProvider {
         }
         payload
     }
-    pub fn new(mode: ProviderMode) -> Result<Self, ProviderError> {
-        Ok(Self {
-            client: super::client(false)?,
+    /// `client` is shared app-wide so connections and TLS sessions are reused.
+    pub fn new(client: reqwest::Client, mode: ProviderMode) -> Self {
+        Self {
+            client,
             pro: mode == ProviderMode::ApiPro,
-        })
+        }
     }
     async fn key(&self) -> Result<String, ProviderError> {
         let key = tokio::task::spawn_blocking(|| {

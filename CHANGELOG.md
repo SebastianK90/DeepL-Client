@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.11 — 2026-12-11
+
+- Keep the text fields visible in small or scaled windows: at 150 % display scaling the editor collapsed to a single pixel. Compact spacing applies when the window is short, the fields always keep three lines, and the view scrolls instead of hiding them.
+- Use one smaller editor font size (17 px instead of 18–23 px depending on width) and let Ctrl+mouse wheel scale the text of both fields continuously (60–250 %); Ctrl+0 resets. The setting is remembered.
+- Start with default settings instead of failing when `config.toml` is invalid, for example after running an older version or a manual edit. The file is kept as `config.toml.broken` and a notice is shown.
+- Reuse one HTTP client for the official DeepL API instead of opening a new TLS connection for every translation.
+
 ## 0.1.10 — 2026-12-09
 
 - Fix three newly reported serde_json advisories that blocked the security checks ([RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html)) by updating serde_json to 1.0.157.
