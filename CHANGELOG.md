@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.32 — 2026-12-12
+
+- Links in translated PDF paragraphs follow their words: the clickable area moves to the translated link text and the link underline is drawn below it again, instead of staying over other words and losing the underline. Link texts are translated with the rest to find them in the paragraph; a link that is not found stays where it was.
+- A link whose text now wraps over more lines than before is clickable on its widest parts only.
+
 ## 0.1.31 — 2026-12-12
 
 - Japanese and Chinese PDF translations break lines between characters also when the paragraph contains a Latin name with spaces; before, such paragraphs shrank to the minimum size and still ran past the margin. Closing punctuation stays with the character before it.

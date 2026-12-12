@@ -290,12 +290,160 @@ pub fn translate_cancellable(
                 [f.red(), f.green(), f.blue(), f.alpha()],
             )
         };
+        // Clickable link areas and the thin underline paths below them, read before
+        // anything moves. A link that wraps over two lines has one area per line.
+        struct Link {
+            annotations: Vec<usize>,
+            uri: Option<String>,
+            text: String,
+            group: usize,
+            line: usize,
+            x: f32,
+            // How far into its paragraph the link begins, 0 to 1 by characters.
+            share: f32,
+            // Which occurrence of its text in the paragraph it is.
+            nth: usize,
+            // Bottom and top of the area, relative to the baseline of its text.
+            drop: (f32, f32),
+            // Bottom (relative to the baseline), height and color of the underline.
+            underline: Option<(f32, f32, PdfColor)>,
+            candidates: Vec<String>,
+        }
+        let mut links: Vec<Link> = Vec::new();
+        {
+            let thin: Vec<(PdfRect, PdfColor)> = page
+                .objects()
+                .iter()
+                .filter_map(|object| {
+                    let path = object.as_path_object()?;
+                    let rect = object.bounds().ok()?.to_rect();
+                    let filled = path.fill_mode().ok()? != PdfPathFillMode::None;
+                    let color = if filled {
+                        object.fill_color()
+                    } else {
+                        object.stroke_color()
+                    };
+                    (rect.height().value <= 2.).then_some((rect, color.ok()?))
+                })
+                .collect();
+            let page_text = page.text()?;
+            for (index, annotation) in page.annotations().iter().enumerate() {
+                check()?;
+                let Some(link) = annotation.as_link_annotation() else {
+                    continue;
+                };
+                let Ok(rect) = annotation.bounds() else {
+                    continue;
+                };
+                let (left, right) = (rect.left().value, rect.right().value);
+                let (bottom, top) = (rect.bottom().value, rect.top().value);
+                let found = groups.iter().enumerate().find_map(|(g, group)| {
+                    group.iter().enumerate().find_map(|(l, line)| {
+                        line.iter()
+                            .find(|&&i| {
+                                let p = &all[i];
+                                p.x < right - 0.5
+                                    && p.right > left + 0.5
+                                    && (bottom - 1. ..=top).contains(&p.y)
+                                    && top - bottom <= 2.5 * p.size
+                            })
+                            .map(|&i| (g, l, all[i].y))
+                    })
+                });
+                let Some((group, line, baseline)) = found else {
+                    continue;
+                };
+                let count = |i: usize| all[i].text.chars().count() as f32;
+                let lines = &groups[group];
+                let before: f32 = lines[..line]
+                    .iter()
+                    .flatten()
+                    .map(|&i| count(i))
+                    .sum::<f32>()
+                    + lines[line]
+                        .iter()
+                        .map(|&i| {
+                            let p = &all[i];
+                            count(i) * ((left - p.x) / (p.right - p.x).max(0.1)).clamp(0., 1.)
+                        })
+                        .sum::<f32>();
+                let total: f32 = lines.iter().flatten().map(|&i| count(i)).sum();
+                // The middle of the area: neighbors above, below and beside stay out.
+                let inset = (top - bottom) / 4.;
+                let text = page_text
+                    .inside_rect(PdfRect::new(
+                        PdfPoints::new(bottom + inset),
+                        PdfPoints::new(left + 0.5),
+                        PdfPoints::new(top - inset),
+                        PdfPoints::new(right - 0.5),
+                    ))
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if !text.chars().any(char::is_alphanumeric) {
+                    continue;
+                }
+                let underline = thin.iter().find_map(|(u, color)| {
+                    let middle = (u.left().value + u.right().value) / 2.;
+                    ((left..=right).contains(&middle)
+                        && u.bottom().value >= bottom - 1.
+                        && u.top().value <= top)
+                        .then_some((u.bottom().value - baseline, u.height().value, *color))
+                });
+                let uri = link
+                    .link()
+                    .ok()
+                    .and_then(|l| l.action()?.as_uri_action()?.uri().ok());
+                links.push(Link {
+                    annotations: vec![index],
+                    uri,
+                    text,
+                    group,
+                    line,
+                    x: left,
+                    share: before / total.max(1.),
+                    nth: 0,
+                    drop: (bottom - baseline, top - baseline),
+                    underline,
+                    candidates: Vec::new(),
+                });
+            }
+            links.sort_by(|a, b| {
+                (a.group, a.line)
+                    .cmp(&(b.group, b.line))
+                    .then(a.x.total_cmp(&b.x))
+            });
+            // The two halves of a wrapped link become one link again.
+            let mut merged: Vec<Link> = Vec::new();
+            for link in links {
+                match merged.last_mut() {
+                    Some(last)
+                        if last.uri.is_some()
+                            && last.uri == link.uri
+                            && last.group == link.group
+                            && last.line + 1 == link.line =>
+                    {
+                        last.annotations.extend(link.annotations);
+                        match last.text.strip_suffix('-') {
+                            Some(start) => last.text = format!("{start}{}", link.text),
+                            None => last.text = format!("{} {}", last.text, link.text),
+                        }
+                        last.line = link.line;
+                    }
+                    _ => merged.push(link),
+                }
+            }
+            links = merged;
+        }
+        // Where each found link is after translation: (left, right, baseline) per line.
+        type Areas = Vec<(f32, f32, f32)>;
+        let mut moves: Vec<(usize, Areas)> = Vec::new();
         // Per group: the translation, or None when nothing changes.
         let mut replaced: Vec<Option<String>> = Vec::with_capacity(groups.len());
         // Per group: parts in another font or color (bold, italic, links), each with its
         // unit and the texts to look for in the translation.
         let mut styled: Vec<Vec<(usize, Vec<String>)>> = Vec::with_capacity(groups.len());
-        for group in &groups {
+        for (g, group) in groups.iter().enumerate() {
             check()?;
             let source = paragraphs::text(&all, group);
             let single = group.len() == 1 && group[0].len() == 1;
@@ -363,6 +511,21 @@ pub fn translate_cancellable(
                     candidates.push(text);
                     styled.last_mut().unwrap().push((unit, candidates));
                 }
+            }
+            // Link texts are translated too, to find them again in the translation.
+            for link in links.iter_mut().filter(|l| l.group == g) {
+                let near = (link.share * source.len() as f32) as usize;
+                link.nth = paragraphs::nth(&source, &link.text, near);
+                if link.text == source.trim() {
+                    link.candidates.push(translated.clone());
+                } else if layout::translatable(&link.text, false) {
+                    let own = translator(&link.text)?;
+                    check()?;
+                    if !own.trim().is_empty() && own.len() <= super::MAX_TRANSLATION_BYTES {
+                        link.candidates.push(own);
+                    }
+                }
+                link.candidates.push(link.text.clone());
             }
             if translated == source {
                 replaced.push(None);
@@ -466,20 +629,6 @@ pub fn translate_cancellable(
                 let group = &groups[g];
                 let main = &styles[main_unit(group)];
                 let translated = replaced[g].as_deref().unwrap();
-                if group.len() == 1 && group[0].len() == 1 {
-                    let first = &places[group[0][0]];
-                    objects.push(make(
-                        &document,
-                        &fonts,
-                        main,
-                        translated,
-                        true,
-                        (first.piece.x, first.piece.y),
-                        first.span.available,
-                        None,
-                    )?);
-                    continue;
-                }
                 // The styled parts found in the translation, in a font that has their glyphs.
                 let mut faces = std::collections::HashMap::new();
                 for path in std::iter::once(&main.local_font)
@@ -495,7 +644,7 @@ pub fn translate_cancellable(
                 let mut range_units = Vec::new();
                 for (unit, candidates) in &styled[g] {
                     let face = &faces[&styles[*unit].local_font];
-                    if let Some(range) = paragraphs::find(translated, candidates, &ranges)
+                    if let Some(range) = paragraphs::find(translated, candidates, &ranges, 0)
                         && translated[range.clone()]
                             .chars()
                             .all(|c| c.is_whitespace() || face.glyph_index(c).is_some())
@@ -518,6 +667,42 @@ pub fn translate_cancellable(
                         .map(|advance| f32::from(advance) * em)
                         .sum()
                 };
+                // A link is the same occurrence of its words as in the original: the same
+                // word may occur elsewhere in the paragraph without being a link.
+                let mut found: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
+                let mut taken = Vec::new();
+                for (n, link) in links.iter().enumerate().filter(|(_, l)| l.group == g) {
+                    if let Some(range) =
+                        paragraphs::find(translated, &link.candidates, &taken, link.nth)
+                    {
+                        taken.push(range.clone());
+                        found.push((n, range));
+                    }
+                }
+                if group.len() == 1 && group[0].len() == 1 {
+                    let first = &places[group[0][0]];
+                    let object = make(
+                        &document,
+                        &fonts,
+                        main,
+                        translated,
+                        true,
+                        (first.piece.x, first.piece.y),
+                        first.span.available,
+                        None,
+                    )?;
+                    // One text object: a link lies at its share of the object's width.
+                    let bounds = object.bounds()?;
+                    let unit = bounds.width().value / measure(main, translated).max(0.1);
+                    for (n, range) in found {
+                        let to = |end: usize| {
+                            bounds.left().value + measure(main, &translated[..end]) * unit
+                        };
+                        moves.push((n, vec![(to(range.start), to(range.end), first.piece.y)]));
+                    }
+                    objects.push(object);
+                    continue;
+                }
                 let tokens = paragraphs::tokens(translated, &ranges);
                 let width: Vec<f32> = tokens
                     .iter()
@@ -527,6 +712,8 @@ pub fn translate_cancellable(
                 let rooms = paragraphs::rooms(&all, group);
                 // 26 % is the smallest size the single-line rule reaches (75 % x 35 %).
                 let (lines, scale) = paragraphs::fill(&tokens, &width, &space, &rooms, 0.26);
+                // Where each token starts, and the baseline of its line.
+                let mut at = vec![(0f32, 0f32); tokens.len()];
                 for (line, range) in group.iter().zip(lines) {
                     let first = &places[line[0]];
                     let mut x = first.piece.x;
@@ -568,6 +755,7 @@ pub fn translate_cancellable(
                             .unwrap()
                             .2
                             .push_str(&translated[token.start..token.end]);
+                        at[i] = (x + gap * scale, first.piece.y);
                         x += (gap + width[i]) * scale;
                     }
                     if let Some((k, start, text)) = segment {
@@ -582,6 +770,26 @@ pub fn translate_cancellable(
                             0.,
                             Some(scale),
                         )?);
+                    }
+                }
+                for (n, range) in found {
+                    let mut areas: Vec<(f32, f32, f32)> = Vec::new();
+                    for (i, token) in tokens.iter().enumerate() {
+                        if token.start >= range.end || range.start >= token.end {
+                            continue;
+                        }
+                        let part = |to: usize| {
+                            measure(style_of(token), &translated[token.start..to]) * scale
+                        };
+                        let left = at[i].0 + part(range.start.max(token.start));
+                        let right = at[i].0 + part(range.end.min(token.end));
+                        match areas.last_mut() {
+                            Some(area) if area.2 == at[i].1 => area.1 = right,
+                            _ => areas.push((left, right, at[i].1)),
+                        }
+                    }
+                    if !areas.is_empty() {
+                        moves.push((n, areas));
                     }
                 }
             }
@@ -629,6 +837,42 @@ pub fn translate_cancellable(
             .collect();
         for index in underlines.into_iter().rev() {
             page.objects_mut().remove_object_at_index(index)?;
+        }
+        // Found links get their underline and their clickable area at the new place.
+        for (n, mut areas) in moves {
+            let link = &links[n];
+            if let Some((offset, height, color)) = link.underline {
+                for &(left, right, y) in &areas {
+                    page.objects_mut().create_path_object_rect(
+                        PdfRect::new(
+                            PdfPoints::new(y + offset),
+                            PdfPoints::new(left),
+                            PdfPoints::new(y + offset + height),
+                            PdfPoints::new(right),
+                        ),
+                        None,
+                        None,
+                        Some(color),
+                    )?;
+                }
+            }
+            // shortcut: no new link areas are created (PDFium gives them a visible border),
+            // so a link that now wraps over more lines than before is clickable on its
+            // widest parts only; create areas once the border can be set to none.
+            areas.sort_by(|a, b| (b.1 - b.0).total_cmp(&(a.1 - a.0)));
+            for (k, &index) in link.annotations.iter().enumerate() {
+                // A link that needs fewer lines than before keeps its spare areas empty.
+                let (left, right, y) = match areas.get(k) {
+                    Some(&area) => area,
+                    None => (areas[0].0, areas[0].0, areas[0].2),
+                };
+                page.annotations().get(index)?.set_bounds(PdfRect::new(
+                    PdfPoints::new(y + link.drop.0),
+                    PdfPoints::new(left),
+                    PdfPoints::new(y + link.drop.1),
+                    PdfPoints::new(right),
+                ))?;
+            }
         }
         page.regenerate_content()?;
     }
@@ -1154,6 +1398,90 @@ mod tests {
         assert!(
             styled.iter().any(|(t, b)| t.starts_with("DIE") && !b),
             "{styled:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires embedded PDFium and replacement system fonts"]
+    fn links_and_their_underlines_follow_the_translated_words() -> Result<()> {
+        let pdfium = library()?;
+        let mut doc = pdfium.create_new_pdf()?;
+        let font = doc.fonts_mut().helvetica();
+        let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        let (mut x, mut link) = (50., (0., 0.));
+        for text in ["Die Stadt Berlin und", "Berlin", "sind bekannt"] {
+            let object = page.objects_mut().create_text_object(
+                PdfPoints::new(x),
+                PdfPoints::new(700.),
+                text,
+                font,
+                PdfPoints::new(12.),
+            )?;
+            let right = object.bounds()?.right().value;
+            if text == "Berlin" {
+                link = (x, right);
+            }
+            x = right + 3.;
+        }
+        let area = |bottom: f32, top: f32| {
+            PdfRect::new(
+                PdfPoints::new(bottom),
+                PdfPoints::new(link.0),
+                PdfPoints::new(top),
+                PdfPoints::new(link.1),
+            )
+        };
+        page.objects_mut().create_path_object_rect(
+            area(697., 697.75),
+            None,
+            None,
+            Some(PdfColor::new(170, 170, 170, 255)),
+        )?;
+        page.annotations_mut()
+            .create_link_annotation("https://example.org/berlin")?
+            .set_bounds(area(697., 712.))?;
+        drop(page);
+        // The text in front of the link changes, so the link moves; the second "Berlin"
+        // is the link, not the first.
+        let output = translate(doc.save_to_bytes()?, |text| {
+            Ok(match text {
+                "Berlin" => "Berlin".into(),
+                other => other.replace("Die Stadt", "Das schöne große Dorf"),
+            })
+        })?;
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        let page = read.pages().get(0)?;
+        let bounds = page.annotations().get(0)?.bounds()?;
+        // Everything before the link, including the first "Berlin", is left of it.
+        let before = page.text()?.inside_rect(PdfRect::new(
+            bounds.bottom(),
+            PdfPoints::new(0.),
+            bounds.top(),
+            bounds.left(),
+        ));
+        assert!(
+            before.contains("Berlin") && before.contains("und"),
+            "{before:?} {bounds:?}"
+        );
+        let inside = page.text()?.inside_rect(PdfRect::new(
+            bounds.bottom() + PdfPoints::new(4.),
+            bounds.left() + PdfPoints::new(0.5),
+            bounds.top() - PdfPoints::new(4.),
+            bounds.right() - PdfPoints::new(0.5),
+        ));
+        assert_eq!(inside.trim(), "Berlin");
+        let underlines: Vec<_> = page
+            .objects()
+            .iter()
+            .filter(|o| o.as_path_object().is_some())
+            .map(|o| o.bounds().map(|b| b.to_rect()))
+            .collect::<std::result::Result<_, _>>()?;
+        assert_eq!(underlines.len(), 1);
+        assert!(
+            (underlines[0].left().value - bounds.left().value).abs() < 0.5
+                && (underlines[0].right().value - bounds.right().value).abs() < 0.5,
+            "{underlines:?} {bounds:?}"
         );
         Ok(())
     }

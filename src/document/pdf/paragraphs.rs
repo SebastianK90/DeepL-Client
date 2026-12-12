@@ -342,13 +342,8 @@ pub(super) fn fill(
     (set(low).0, low)
 }
 
-/// Where a styled part of the original (a bold name, a link) is in the translation:
-/// the first of `candidates` found as whole words, case-insensitive, outside `taken`.
-pub(super) fn find(
-    text: &str,
-    candidates: &[String],
-    taken: &[std::ops::Range<usize>],
-) -> Option<std::ops::Range<usize>> {
+/// Every place where `needle` stands in `text` as whole words, case-insensitive.
+fn occurrences(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
     // Lowercasing can change byte lengths (İ); then positions would not match the
     // text, so search with case as it is.
     let exact = text.to_lowercase().len() != text.len();
@@ -359,23 +354,53 @@ pub(super) fn find(
             s.to_lowercase()
         }
     };
-    let lower = fold(text);
-    for candidate in candidates {
-        let needle = fold(candidate.trim());
-        if needle.is_empty() {
-            continue;
-        }
-        for (start, _) in lower.match_indices(&needle) {
-            let end = start + needle.len();
-            let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
-            let whole =
-                edge(lower[..start].chars().next_back()) && edge(lower[end..].chars().next());
-            if whole && !taken.iter().any(|r| r.start < end && start < r.end) {
-                return Some(start..end);
-            }
-        }
+    let (lower, needle) = (fold(text), fold(needle.trim()));
+    if needle.is_empty() {
+        return Vec::new();
     }
-    None
+    // A letter or digit at either end must not continue into a longer word; a bracket
+    // ("[3]" right after a year) may touch anything.
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    lower
+        .match_indices(&needle)
+        .map(|(start, _)| start..start + needle.len())
+        .filter(|r| {
+            !(word(needle.chars().next()) && word(lower[..r.start].chars().next_back()))
+                && !(word(needle.chars().next_back()) && word(lower[r.end..].chars().next()))
+                && text.is_char_boundary(r.start)
+                && text.is_char_boundary(r.end)
+        })
+        .collect()
+}
+
+/// Which occurrence of `needle` in `text` (0 for the first) begins closest to byte `near`.
+pub(super) fn nth(text: &str, needle: &str, near: usize) -> usize {
+    occurrences(text, needle)
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, r)| r.start.abs_diff(near))
+        .map_or(0, |(n, _)| n)
+}
+
+/// Where a styled part of the original (a bold name, a link) is in the translation:
+/// the first of `candidates` found as whole words, case-insensitive, outside `taken`.
+/// Of several places the `nth` wins (the same word may occur elsewhere in the paragraph
+/// without the style), or the first free one.
+pub(super) fn find(
+    text: &str,
+    candidates: &[String],
+    taken: &[std::ops::Range<usize>],
+    nth: usize,
+) -> Option<std::ops::Range<usize>> {
+    let free =
+        |r: &std::ops::Range<usize>| !taken.iter().any(|t| t.start < r.end && r.start < t.end);
+    candidates.iter().find_map(|candidate| {
+        let all = occurrences(text, candidate);
+        all.get(nth.min(all.len().saturating_sub(1)))
+            .filter(|r| free(r))
+            .or_else(|| all.iter().find(|r| free(r)))
+            .cloned()
+    })
 }
 
 #[cfg(test)]
@@ -580,16 +605,36 @@ mod tests {
                 "partia frontu ludowego azerbejdżanu".into(),
             ],
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(&text[bold.clone()], "Partia Frontu Ludowego Azerbejdżanu");
         // A dotted capital İ changes length when lowercased: search with case instead.
         let name = "Prezydent İlham Alijew powiedział";
-        assert_eq!(find(name, &["İlham Alijew".into()], &[]), Some(10..23));
-        // Whole words only, and not twice.
-        assert_eq!(find(text, &["parti".into()], &[]), None);
+        assert_eq!(find(name, &["İlham Alijew".into()], &[], 0), Some(10..23));
+        // The same occurrence as in the original wins.
+        let nth = nth("Die Stadt Berlin und Berlin", "Berlin", 21);
+        assert_eq!(nth, 1);
         assert_eq!(
-            find(text, &["Partia Frontu".into()], std::slice::from_ref(&bold)),
+            find(
+                "Wielkie miasto Berlin i Berlin",
+                &["berlin".into()],
+                &[],
+                nth
+            ),
+            Some(24..30)
+        );
+        // A footnote mark may touch the word before it.
+        assert_eq!(find("w 1992[3] roku", &["[3]".into()], &[], 0), Some(6..9));
+        // Whole words only, and not twice.
+        assert_eq!(find(text, &["parti".into()], &[], 0), None);
+        assert_eq!(
+            find(
+                text,
+                &["Partia Frontu".into()],
+                std::slice::from_ref(&bold),
+                0
+            ),
             None
         );
         let tokens = tokens(text, &[bold]);
