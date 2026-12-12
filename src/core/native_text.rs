@@ -1,6 +1,8 @@
 //! Texts shown outside the web UI (native dialogs, window titles, portal
 //! descriptions), so the frontend catalog cannot translate them.
 
+// Some variants are used on Windows only (file filter), others on Linux only (portals).
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeText {
     StartupFailed,
