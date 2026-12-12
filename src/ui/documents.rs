@@ -7,7 +7,7 @@ use crate::{
 use base64::Engine;
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -66,6 +66,144 @@ pub struct Completed {
     name: String,
     bytes: usize,
     segments: usize,
+}
+
+/// Pass 1 collects the texts without changing the document, so they can be sent in
+/// batches; pass 2 writes the document from the cache. Returns the output and the
+/// number of translated text sections.
+#[allow(clippy::too_many_arguments)]
+fn translate_in_batches(
+    bytes: Vec<u8>,
+    extension: &str,
+    provider: &dyn TranslationProvider,
+    template: &TranslationRequest,
+    runtime: &tokio::runtime::Handle,
+    cancel: &AtomicBool,
+    deadline: Option<tokio::time::Instant>,
+    progress: impl Fn(usize, usize),
+) -> anyhow::Result<(Vec<u8>, usize)> {
+    let mut cache = HashMap::new();
+    let mut cache_bytes = 0usize;
+    let mut completed = 0;
+    let mut characters = 0;
+    let mut stop = || {
+        anyhow::ensure!(
+            !cancel.load(Ordering::Acquire),
+            "Document translation cancelled."
+        );
+        Ok(())
+    };
+    // Pass 1 collects the texts without changing the document, so they can be sent
+    // in batches (up to 50 per API request) instead of one request per text.
+    let mut pending = Vec::new();
+    let mut seen = HashSet::new();
+    crate::document::translate_cancellable(
+        bytes.clone(),
+        extension,
+        |text| {
+            characters += text.chars().count();
+            completed += 1;
+            anyhow::ensure!(
+                characters <= 300_000 && completed <= 10_000,
+                "Document exceeds 300,000 characters or 10,000 text sections."
+            );
+            if seen.insert(text.to_owned()) {
+                pending.push(text.to_owned());
+            }
+            Ok(text.to_owned())
+        },
+        &mut stop,
+    )?;
+    let (mut start, mut sent_characters) = (0, 0);
+    while start < pending.len() {
+        let (mut end, mut size) = (start, 0);
+        // DeepL caps a request at 50 texts and 128 KiB.
+        while end < pending.len()
+            && end - start < 50
+            && (end == start || size + pending[end].len() <= 100_000)
+        {
+            size += pending[end].len();
+            end += 1;
+        }
+        let batch = &pending[start..end];
+        let results = runtime.block_on(provider_with_limits(
+            async {
+                provider
+                    .translate_many(template, batch)
+                    .await
+                    .map_err(anyhow::Error::from)
+            },
+            cancel,
+            deadline,
+        ))?;
+        for (text, result) in batch.iter().zip(results) {
+            remember(&mut cache, &mut cache_bytes, text, result)?;
+            sent_characters += text.chars().count();
+        }
+        start = end;
+        progress(start, sent_characters);
+    }
+    // Pass 2 writes the document from the cache; misses still go out one by one.
+    let (mut completed, mut characters) = (0, 0);
+    let output = crate::document::translate_cancellable(
+        bytes,
+        extension,
+        |text| {
+            anyhow::ensure!(
+                !cancel.load(Ordering::Acquire),
+                "Document translation cancelled."
+            );
+            characters += text.chars().count();
+            anyhow::ensure!(
+                characters <= 300_000 && completed < 10_000,
+                "Document exceeds 300,000 characters or 10,000 text sections."
+            );
+            let translated = if let Some(value) = cache.get(text) {
+                String::clone(value)
+            } else {
+                let request = TranslationRequest {
+                    text: text.into(),
+                    ..template.clone()
+                };
+                let result = runtime.block_on(provider_with_limits(
+                    async {
+                        provider
+                            .translate(&request)
+                            .await
+                            .map(|r| r.text)
+                            .map_err(anyhow::Error::from)
+                    },
+                    cancel,
+                    deadline,
+                ))?;
+                remember(&mut cache, &mut cache_bytes, text, result.clone())?;
+                progress(completed + 1, characters);
+                result
+            };
+            completed += 1;
+            Ok(translated)
+        },
+        &mut stop,
+    )?;
+    Ok((output, completed))
+}
+
+fn remember(
+    cache: &mut HashMap<String, String>,
+    cache_bytes: &mut usize,
+    text: &str,
+    result: String,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(result.len() <= 20_000, "Translation is too large.");
+    *cache_bytes = cache_bytes
+        .checked_add(text.len() + result.len())
+        .ok_or_else(|| anyhow::anyhow!("Translation memory is too large."))?;
+    anyhow::ensure!(
+        *cache_bytes <= 16 * 1024 * 1024,
+        "Translation memory exceeds 16 MB."
+    );
+    cache.insert(text.to_owned(), result);
+    Ok(())
 }
 
 async fn provider_with_limits<T>(
@@ -169,55 +307,21 @@ pub async fn translate_document(
             api = ApiProvider::new(state.api_client.clone());
             &api
         };
-        let mut cache = HashMap::new();
-        let mut cache_bytes = 0usize;
-        let mut completed = 0;
-        let mut characters = 0;
-        let output = crate::document::translate_cancellable(
+        let template = TranslationRequest {
+            text: String::new(),
+            source: source.clone(),
+            target: target.clone(),
+            style: WritingStyle::Default,
+        };
+        let (output, completed) = translate_in_batches(
             bytes,
             &extension,
-            |text| {
-                anyhow::ensure!(
-                    !cancel.load(Ordering::Acquire),
-                    "Document translation cancelled."
-                );
-                characters += text.chars().count();
-                anyhow::ensure!(
-                    characters <= 300_000 && completed < 10_000,
-                    "Document exceeds 300,000 characters or 10,000 text sections."
-                );
-                let translated = if let Some(value) = cache.get(text) {
-                    String::clone(value)
-                } else {
-                    let request = TranslationRequest {
-                        text: text.into(),
-                        source: source.clone(),
-                        target: target.clone(),
-                        style: WritingStyle::Default,
-                    };
-                    let result = runtime.block_on(provider_with_limits(
-                        async {
-                            provider
-                                .translate(&request)
-                                .await
-                                .map(|r| r.text)
-                                .map_err(anyhow::Error::from)
-                        },
-                        &cancel,
-                        deadline,
-                    ))?;
-                    anyhow::ensure!(result.len() <= 20_000, "Translation is too large.");
-                    cache_bytes = cache_bytes
-                        .checked_add(text.len() + result.len())
-                        .ok_or_else(|| anyhow::anyhow!("Translation memory is too large."))?;
-                    anyhow::ensure!(
-                        cache_bytes <= 16 * 1024 * 1024,
-                        "Translation memory exceeds 16 MB."
-                    );
-                    cache.insert(text.to_owned(), result.clone());
-                    result
-                };
-                completed += 1;
+            provider,
+            &template,
+            &runtime,
+            &cancel,
+            deadline,
+            |completed, characters| {
                 let _ = worker_app.emit_to(
                     "main",
                     "document-progress",
@@ -227,14 +331,6 @@ pub async fn translate_document(
                         characters,
                     },
                 );
-                Ok(translated)
-            },
-            &mut || {
-                anyhow::ensure!(
-                    !cancel.load(Ordering::Acquire),
-                    "Document translation cancelled."
-                );
-                Ok(())
             },
         )?;
         anyhow::ensure!(
@@ -397,6 +493,95 @@ fn choose_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[derive(Default)]
+    struct Counting {
+        batches: std::sync::Mutex<Vec<usize>>,
+        singles: std::sync::atomic::AtomicUsize,
+    }
+    #[async_trait::async_trait]
+    impl TranslationProvider for Counting {
+        async fn translate(
+            &self,
+            request: &TranslationRequest,
+        ) -> Result<crate::core::Translation, crate::provider::ProviderError> {
+            self.singles.fetch_add(1, Ordering::SeqCst);
+            Ok(crate::core::Translation {
+                text: request.text.to_uppercase(),
+                detected_source: "DE".into(),
+            })
+        }
+        async fn write(
+            &self,
+            request: &TranslationRequest,
+        ) -> Result<crate::core::Translation, crate::provider::ProviderError> {
+            self.translate(request).await
+        }
+        async fn translate_many(
+            &self,
+            _: &TranslationRequest,
+            texts: &[String],
+        ) -> Result<Vec<String>, crate::provider::ProviderError> {
+            self.batches.lock().unwrap().push(texts.len());
+            Ok(texts.iter().map(|text| text.to_uppercase()).collect())
+        }
+    }
+    #[test]
+    fn documents_are_translated_in_batches_of_fifty_without_single_requests() {
+        use std::io::{Read, Write};
+        let paragraphs: String = (1..=60)
+            .map(|i| format!("<w:p><w:r><w:t>Absatz {}</w:t></w:r></w:p>", "x".repeat(i)))
+            .collect();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, data) in [
+            (
+                "[Content_Types].xml",
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_string(),
+            ),
+            (
+                "word/document.xml",
+                format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{paragraphs}</w:body></w:document>"#),
+            ),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(data.as_bytes()).unwrap();
+        }
+        let input = zip.finish().unwrap().into_inner();
+        let provider = Counting::default();
+        let template = TranslationRequest {
+            text: String::new(),
+            source: "DE".into(),
+            target: "EN-GB".into(),
+            style: WritingStyle::Default,
+        };
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let reports = std::sync::Mutex::new(Vec::new());
+        let (output, completed) = translate_in_batches(
+            input,
+            "docx",
+            &provider,
+            &template,
+            runtime.handle(),
+            &AtomicBool::new(false),
+            None,
+            |done, _| reports.lock().unwrap().push(done),
+        )
+        .unwrap();
+        assert_eq!(*provider.batches.lock().unwrap(), [50, 10]);
+        assert_eq!(provider.singles.load(Ordering::SeqCst), 0);
+        assert_eq!(completed, 60);
+        assert_eq!(*reports.lock().unwrap(), [50, 60]);
+        let mut xml = String::new();
+        zip::ZipArchive::new(std::io::Cursor::new(output))
+            .unwrap()
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(
+            xml.contains("ABSATZ XXX<") && !xml.contains("Absatz"),
+            "{xml}"
+        );
+    }
     #[test]
     fn reservation_blocks_decode_overlap_and_releases_on_decode_failure() {
         let jobs = Jobs::default();

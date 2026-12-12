@@ -26,6 +26,23 @@ pub enum ProviderError {
 pub trait TranslationProvider: Send + Sync {
     async fn translate(&self, request: &TranslationRequest) -> Result<Translation, ProviderError>;
     async fn write(&self, request: &TranslationRequest) -> Result<Translation, ProviderError>;
+    /// Translates several texts with the languages of `request`, in order.
+    /// Providers that can bundle texts into one request override this.
+    async fn translate_many(
+        &self,
+        request: &TranslationRequest,
+        texts: &[String],
+    ) -> Result<Vec<String>, ProviderError> {
+        let mut out = Vec::with_capacity(texts.len());
+        for text in texts {
+            let single = TranslationRequest {
+                text: text.clone(),
+                ..request.clone()
+            };
+            out.push(self.translate(&single).await?.text);
+        }
+        Ok(out)
+    }
 }
 
 pub fn client(web: bool) -> Result<Client, ProviderError> {
@@ -72,7 +89,32 @@ pub async fn decode(response: Response) -> Result<Translation, ProviderError> {
 pub async fn decode_write(response: Response) -> Result<Translation, ProviderError> {
     decode_result(response, true).await
 }
-async fn decode_result(mut response: Response, write: bool) -> Result<Translation, ProviderError> {
+async fn decode_result(response: Response, write: bool) -> Result<Translation, ProviderError> {
+    let item = decode_items(response, write)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or(ProviderError::InvalidResponse)?;
+    Ok(Translation {
+        text: item.text,
+        detected_source: item.detected_source_language,
+    })
+}
+/// All translations of a request that sent several texts, in order.
+pub async fn decode_many(
+    response: Response,
+    expected: usize,
+) -> Result<Vec<String>, ProviderError> {
+    let items = decode_items(response, false).await?;
+    if items.len() != expected {
+        return Err(ProviderError::InvalidResponse);
+    }
+    Ok(items.into_iter().map(|item| item.text).collect())
+}
+async fn decode_items(
+    mut response: Response,
+    write: bool,
+) -> Result<Vec<TranslatedText>, ProviderError> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
         return Err(ProviderError::Http {
@@ -96,14 +138,7 @@ async fn decode_result(mut response: Response, write: bool) -> Result<Translatio
             .map_err(|_| ProviderError::InvalidResponse)?
             .translations
     };
-    let item = items
-        .into_iter()
-        .next()
-        .ok_or(ProviderError::InvalidResponse)?;
-    Ok(Translation {
-        text: item.text,
-        detected_source: item.detected_source_language,
-    })
+    Ok(items)
 }
 
 #[cfg(test)]

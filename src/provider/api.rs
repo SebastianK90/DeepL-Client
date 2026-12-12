@@ -1,4 +1,4 @@
-use super::{ProviderError, TranslationProvider, decode, decode_write};
+use super::{ProviderError, TranslationProvider, decode, decode_many, decode_write};
 use crate::core::{Translation, TranslationRequest, config::key_entry};
 use async_trait::async_trait;
 use serde_json::json;
@@ -81,6 +81,19 @@ impl TranslationProvider for ApiProvider {
     async fn write(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
         let payload = Self::write_payload(request);
         decode_write(self.post("write/rephrase", &payload).await?).await
+    }
+    /// One request for all texts; DeepL accepts up to 50 texts and 128 KiB per request.
+    async fn translate_many(
+        &self,
+        request: &TranslationRequest,
+        texts: &[String],
+    ) -> Result<Vec<String>, ProviderError> {
+        let mut payload = json!({"text": texts, "target_lang": &request.target});
+        if request.source != "AUTO" {
+            payload["source_lang"] =
+                json!(request.source.split('-').next().unwrap_or(&request.source));
+        }
+        decode_many(self.post("translate", &payload).await?, texts.len()).await
     }
 }
 

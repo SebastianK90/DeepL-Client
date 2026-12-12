@@ -247,16 +247,16 @@ pub fn translate_cancellable(
                 } else {
                     1.
                 };
-                ensure!(
-                    fit >= 0.5,
-                    "The translation cannot fit legibly into the original PDF text field."
-                );
+                // Condense the text to 75 % at most, then make the font smaller. Below 35 %
+                // the text may run past its field instead of failing the whole document.
+                let condense = fit.max(0.75);
+                let shrink = (fit / condense).max(0.35);
                 let (x, y) = matrix.apply_to_points(PdfPoints::new(span.x), PdfPoints::new(span.y));
                 replacement.reset_matrix(PdfMatrix::new(
-                    matrix.a() * fit,
-                    matrix.b() * fit,
-                    matrix.c(),
-                    matrix.d(),
+                    matrix.a() * condense * shrink,
+                    matrix.b() * condense * shrink,
+                    matrix.c() * shrink,
+                    matrix.d() * shrink,
                     x.value,
                     y.value,
                 ))?;
@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     #[ignore = "Requires embedded PDFium and replacement system fonts"]
-    fn rotated_pdf_text_rejects_a_translation_that_exceeds_its_baseline() -> Result<()> {
+    fn rotated_pdf_text_shrinks_a_translation_that_exceeds_its_baseline() -> Result<()> {
         let pdfium = library()?;
         let mut doc = pdfium.create_new_pdf()?;
         let font = doc.fonts_mut().helvetica();
@@ -704,17 +704,19 @@ mod tests {
         assert_eq!(object.as_text_object().unwrap().text(), "Hallo");
         assert!(matrix.a().abs() < 0.001 && matrix.b() > 0.5);
         assert!((matrix.c() + 1.).abs() < 0.001 && matrix.d().abs() < 0.001);
-        let result = translate(bytes, |_| Ok("Hello Hello Hello Hello Hello Hello".into()));
-        assert!(
-            result.is_err(),
-            "rotated text must obey the same readability limit as horizontal text"
+        // A much longer translation is condensed and set smaller, never rejected.
+        let output = translate(bytes, |_| Ok("Hello Hello Hello Hello Hello Hello".into()))?;
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        let page = read.pages().get(0)?;
+        let object = page.objects().get(0)?;
+        let matrix = object.matrix()?;
+        assert_eq!(
+            object.as_text_object().unwrap().text(),
+            "Hello Hello Hello Hello Hello Hello"
         );
-        assert!(
-            result
-                .unwrap_err()
-                .to_string()
-                .contains("cannot fit legibly")
-        );
+        // Rotated by 90°: b scales along the baseline, c across it.
+        assert!(matrix.b() < 0.75 && matrix.b() > 0.2, "{matrix:?}");
+        assert!(-matrix.c() < 1. && -matrix.c() >= 0.35, "{matrix:?}");
         Ok(())
     }
 

@@ -22,6 +22,28 @@ pub struct WebProvider {
     cache: Mutex<HashMap<String, Translation>>,
 }
 
+/// Consecutive index ranges whose texts, joined by line breaks, stay within `max`
+/// characters. Texts with their own line breaks or longer than `max` stand alone.
+fn line_groups(texts: &[String], max: usize) -> Vec<std::ops::Range<usize>> {
+    let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut size = 0;
+    for (i, text) in texts.iter().enumerate() {
+        let len = text.chars().count();
+        let joinable = !text.contains('\n') && len < max;
+        match groups.last_mut() {
+            Some(group) if joinable && size > 0 && size + 1 + len <= max && group.end == i => {
+                group.end = i + 1;
+                size += 1 + len;
+            }
+            _ => {
+                groups.push(i..i + 1);
+                size = if joinable { len } else { 0 };
+            }
+        }
+    }
+    groups
+}
+
 /// Splits `text` into pieces of at most `max` characters, each with the whitespace
 /// that followed it. Cuts at a line break, else a sentence end, else a space.
 pub fn chunks(text: &str, max: usize) -> Vec<(&str, &str)> {
@@ -200,12 +222,57 @@ impl TranslationProvider for WebProvider {
     async fn write(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
         self.chunked(request, true).await
     }
+    /// Packs single-line texts, one per line, into requests of at most 1,500 characters.
+    /// If the reply has a different number of lines, that group is sent text by text.
+    async fn translate_many(
+        &self,
+        request: &TranslationRequest,
+        texts: &[String],
+    ) -> Result<Vec<String>, ProviderError> {
+        let one = |text: &String| TranslationRequest {
+            text: text.clone(),
+            ..request.clone()
+        };
+        let mut out = Vec::with_capacity(texts.len());
+        for group in line_groups(texts, CHUNK_CHARS) {
+            let group = &texts[group];
+            if group.len() > 1 {
+                let joined = self.chunked(&one(&group.join("\n")), false).await?;
+                let lines: Vec<_> = joined.text.split('\n').map(str::to_owned).collect();
+                if lines.len() == group.len() {
+                    out.extend(lines);
+                    continue;
+                }
+            }
+            for text in group {
+                out.push(self.chunked(&one(text), false).await?.text);
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn short_lines_share_requests_and_multi_line_or_long_texts_stand_alone() {
+        let texts: Vec<String> = [
+            "a".repeat(700),
+            "b".repeat(700),
+            "c".repeat(200),
+            "x\ny".into(),
+            "d".into(),
+            "e".repeat(1_600),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            line_groups(&texts, CHUNK_CHARS),
+            [0..2, 2..3, 3..4, 4..5, 5..6]
+        );
+    }
     #[test]
     fn long_texts_split_at_line_breaks_then_sentences_and_rejoin_exactly() {
         let text = format!(

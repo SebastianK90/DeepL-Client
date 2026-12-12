@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.24 — 2026-12-12
+
+- Document translation is much faster: the app first collects all texts and then sends them in batches. With the DeepL API that is up to 50 texts per request (the test page: about 6 requests instead of 265); in web mode several short lines share one 1,500-character request.
+- A translation that is longer than the original no longer stops the whole document with “The translation cannot fit legibly into the original PDF text field.” The text is condensed to at most 75 % and then set in a smaller font; only in extreme cases does it run past its field.
+
 ## 0.1.23 — 2026-12-12
 
 - Texts outside the web interface now follow the interface language: the save dialog title and file filter, the shortcut description in the KDE/GNOME shortcut settings, the title of the area selection window and the startup error dialog (which reads the language even from an otherwise invalid config).
