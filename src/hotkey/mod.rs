@@ -5,12 +5,14 @@ mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
 
-/// One trigger per pair of distinct C presses; auto-repeat never counts.
+/// Linux: one trigger per pair of distinct C presses; auto-repeat never counts.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct DoubleCopy {
     first: Option<Instant>,
     c_down: bool,
     window: Duration,
 }
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 impl DoubleCopy {
     pub fn new(ms: u64) -> Self {
         Self {
