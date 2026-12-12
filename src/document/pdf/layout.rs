@@ -101,18 +101,6 @@ pub(super) fn plan_page(
         }
         runs.push(vec![index]);
     }
-    runs.retain(|run| {
-        run.iter().any(|&i| {
-            objects
-                .get(i)
-                .ok()
-                .and_then(|o| {
-                    o.as_text_object()
-                        .map(|t| t.text().chars().any(char::is_alphabetic))
-                })
-                .unwrap_or(false)
-        })
-    });
     let wanted: HashSet<usize> = runs.iter().flatten().copied().collect();
     let mut grouped: HashMap<usize, Vec<usize>> = HashMap::new();
     for (n, character) in all.iter().enumerate() {

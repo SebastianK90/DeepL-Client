@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.28 — 2026-12-12
+
+- PDF translation works on whole paragraphs instead of single lines or glyph runs. Browser PDFs split sentences at links, bold words and font fallbacks, so pieces were translated without context and some stayed in the source language. Lines are now joined into paragraphs (also across footnote marks and justified spacing), translated as one text and set back over the original lines at one size, like a text editor, keeping every word.
+- Link underlines under translated lines are removed, since the new text no longer matches them.
+
 ## 0.1.27 — 2026-12-12
 
 - PDF translation no longer stops the whole document because of one page or one piece of text it cannot edit:

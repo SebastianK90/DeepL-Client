@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use pdfium_render::prelude::*;
 use std::path::PathBuf;
 mod layout;
+mod paragraphs;
 pub fn library() -> Result<&'static Pdfium> {
     crate::embedded_pdfium::library()
 }
@@ -149,12 +150,33 @@ pub fn translate_cancellable(
         }
         layout_spans += units.iter().map(|unit| unit.spans.len()).sum::<usize>();
         ensure!(layout_spans <= 100_000, "Document too large.");
-        // Units are disjoint, ascending index ranges; work backwards so indices stay valid.
-        for layout::Unit { members, mut spans } in units.into_iter().rev() {
+        // Facts about every unit, read before any object is removed.
+        struct Style {
+            index: usize,
+            members: Vec<usize>,
+            merged: bool,
+            matrix: PdfMatrix,
+            size: PdfPoints,
+            original_font: PdfFontToken,
+            local_font: PathBuf,
+            fill: PdfColor,
+            stroke: PdfColor,
+            stroke_width: PdfPoints,
+            render: PdfPageTextRenderMode,
+        }
+        // One span of one unit, with its place on the page.
+        struct Place {
+            unit: usize,
+            span: layout::Span,
+            translatable: bool,
+            horizontal: bool,
+            piece: paragraphs::Piece,
+        }
+        let mut styles = Vec::with_capacity(units.len());
+        let mut places = Vec::new();
+        for (unit, layout::Unit { members, mut spans }) in units.into_iter().enumerate() {
             check()?;
             let index = members[0];
-            // A merged run has no source font subset that covers new text; use the local font.
-            let merged = members.len() > 1;
             let original = page.objects().get(index)?;
             let text = original.as_text_object().unwrap();
             ensure!(
@@ -163,12 +185,11 @@ pub fn translate_cancellable(
             );
             let matrix = text.matrix()?;
             let size = text.unscaled_font_size();
-            if spans.len() > 1
-                && matrix.b().abs() < 0.0001
+            let horizontal = matrix.b().abs() < 0.0001
                 && matrix.c().abs() < 0.0001
                 && matrix.a() > 0.
-                && matrix.d() > 0.
-            {
+                && matrix.d() > 0.;
+            if spans.len() > 1 && horizontal {
                 let last = spans.last_mut().unwrap();
                 let (left, baseline) =
                     matrix.apply_to_points(PdfPoints::new(last.x), PdfPoints::new(last.y));
@@ -192,92 +213,285 @@ pub fn translate_cancellable(
                 && spans
                     .iter()
                     .any(|span| span.text.chars().any(|c| c.is_ascii_digit()));
-            if !spans
-                .iter()
-                .any(|span| layout::translatable(&span.text, table_codes))
-            {
-                continue;
-            }
             let font = text.font();
             let bold = font.name().to_lowercase().contains("bold");
-            let (token, data) = &fonts[&font_path(&font.name(), bold, font.is_italic())?];
-            let face = ttf_parser::Face::parse(data, 0)
-                .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
-            // Translate the whole unit first: an unchanged unit (such as the collecting
-            // pass) keeps its original objects and never needs the replacement font.
-            let mut translations = Vec::with_capacity(spans.len());
-            for span in &spans {
-                check()?;
-                let translate_span = layout::translatable(&span.text, table_codes);
-                let translated = if translate_span {
-                    count += 1;
-                    translator(&span.text)?
-                } else {
-                    span.text.clone()
-                };
-                ensure!(!translated.trim().is_empty(), "Empty PDF translation.");
-                ensure!(
-                    translated.len() <= super::MAX_TRANSLATION_BYTES,
-                    "Document too large."
-                );
-                translations.push(translated);
+            let local_font = font_path(&font.name(), bold, font.is_italic())?;
+            for span in spans {
+                let (x, y) = matrix.apply_to_points(PdfPoints::new(span.x), PdfPoints::new(span.y));
+                let (right, _) = matrix
+                    .apply_to_points(PdfPoints::new(span.x + span.width), PdfPoints::new(span.y));
+                places.push(Place {
+                    unit,
+                    translatable: layout::translatable(&span.text, table_codes),
+                    horizontal,
+                    piece: paragraphs::Piece {
+                        text: span.text.clone(),
+                        x: x.value,
+                        y: y.value,
+                        right: right.value,
+                        size: size.value * matrix.d().abs(),
+                    },
+                    span,
+                });
             }
-            if spans
-                .iter()
-                .zip(&translations)
-                .all(|(span, t)| *t == span.text)
-            {
+            styles.push(Style {
+                index,
+                merged: members.len() > 1,
+                members,
+                matrix,
+                size,
+                original_font: font.token(),
+                local_font,
+                fill: text.fill_color()?,
+                stroke: text.stroke_color()?,
+                stroke_width: text.stroke_width()?,
+                render: text.render_mode(),
+            });
+        }
+        // Horizontal text is translated paragraph by paragraph: a sentence split by
+        // links, bold words or font fallbacks is one text for the translator.
+        let horizontal: Vec<usize> = (0..places.len())
+            .filter(|&i| places[i].horizontal)
+            .collect();
+        let pieces: Vec<_> = horizontal
+            .iter()
+            .map(|&i| places[i].piece.clone())
+            .collect();
+        let mut groups: Vec<Vec<Vec<usize>>> = paragraphs::paragraphs(&pieces)
+            .into_iter()
+            .map(|p| {
+                p.into_iter()
+                    .map(|line| line.into_iter().map(|i| horizontal[i]).collect())
+                    .collect()
+            })
+            .collect();
+        groups.extend(
+            (0..places.len())
+                .filter(|&i| !places[i].horizontal)
+                .map(|i| vec![vec![i]]),
+        );
+        let all: Vec<_> = places.iter().map(|p| p.piece.clone()).collect();
+        // Per group: the translation, or None when nothing changes.
+        let mut replaced: Vec<Option<String>> = Vec::with_capacity(groups.len());
+        for group in &groups {
+            check()?;
+            let source = paragraphs::text(&all, group);
+            let single = group.len() == 1 && group[0].len() == 1;
+            let translatable = if single {
+                places[group[0][0]].translatable
+            } else {
+                layout::translatable(&source, false)
+            };
+            if !translatable {
+                replaced.push(None);
                 continue;
             }
-            let mut replacements = Vec::new();
-            for (span, translated) in spans.into_iter().zip(translations) {
-                let local = translated != span.text || merged;
-                if local {
-                    ensure!(
-                        translated
-                            .chars()
-                            .all(|c| c.is_whitespace() || face.glyph_index(c).is_some()),
-                        "The local PDF font does not contain all characters of the target language."
-                    );
-                }
-                let selected_font = if local { *token } else { font.token() };
-                let mut replacement =
-                    PdfPageTextObject::new(&document, &translated, selected_font, size)?;
-                replacement.set_fill_color(text.fill_color()?)?;
-                replacement.set_render_mode(text.render_mode())?;
-                replacement.set_stroke_color(text.stroke_color()?)?;
-                replacement.set_stroke_width(text.stroke_width()?)?;
-                let new_width = replacement.bounds()?.width().value.max(0.1);
-                let fit = if local {
-                    (span.available / new_width).min(1.0)
-                } else {
-                    1.
-                };
-                // Condense the text to 75 % at most, then make the font smaller. Below 35 %
-                // the text may run past its field instead of failing the whole document.
-                let condense = fit.max(0.75);
-                let shrink = (fit / condense).max(0.35);
-                let (x, y) = matrix.apply_to_points(PdfPoints::new(span.x), PdfPoints::new(span.y));
-                replacement.reset_matrix(PdfMatrix::new(
-                    matrix.a() * condense * shrink,
-                    matrix.b() * condense * shrink,
-                    matrix.c() * shrink,
-                    matrix.d() * shrink,
-                    x.value,
-                    y.value,
-                ))?;
-                replacements.push(replacement);
+            count += 1;
+            let translated = translator(&source)?;
+            ensure!(!translated.trim().is_empty(), "Empty PDF translation.");
+            ensure!(
+                translated.len() <= super::MAX_TRANSLATION_BYTES,
+                "Document too large."
+            );
+            if translated == source {
+                replaced.push(None);
+                continue;
             }
-            drop(font);
-            drop(original);
-            for &member in members.iter().rev() {
+            replaced.push(Some(translated));
+        }
+        // Units with changed text are rebuilt; each changed group is written once, at the
+        // first of its units, in the style of the unit holding most of its text.
+        let mut owner = vec![None; places.len()];
+        for (g, group) in groups.iter().enumerate() {
+            for &i in group.iter().flatten() {
+                owner[i] = Some(g);
+            }
+        }
+        let mut anchored: Vec<Vec<usize>> = vec![Vec::new(); styles.len()];
+        let mut changed_units = vec![false; styles.len()];
+        for (g, group) in groups.iter().enumerate() {
+            if replaced[g].is_none() {
+                continue;
+            }
+            let units: Vec<usize> = group.iter().flatten().map(|&i| places[i].unit).collect();
+            for &u in &units {
+                changed_units[u] = true;
+            }
+            anchored[*units.iter().min_by_key(|&&u| styles[u].index).unwrap()].push(g);
+        }
+        #[allow(clippy::too_many_arguments)]
+        fn make<'a>(
+            document: &PdfDocument<'a>,
+            fonts: &std::collections::HashMap<PathBuf, (PdfFontToken, Vec<u8>)>,
+            style: &Style,
+            text: &str,
+            local: bool,
+            origin: (f32, f32),
+            room: f32,
+            scale: Option<f32>,
+        ) -> Result<PdfPageTextObject<'a>> {
+            let (token, data) = &fonts[&style.local_font];
+            if local {
+                let face = ttf_parser::Face::parse(data, 0)
+                    .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
+                ensure!(
+                    text.chars()
+                        .all(|c| c.is_whitespace() || face.glyph_index(c).is_some()),
+                    "The local PDF font does not contain all characters of the target language."
+                );
+            }
+            let font = if local { *token } else { style.original_font };
+            let mut object = PdfPageTextObject::new(document, text, font, style.size)?;
+            object.set_fill_color(style.fill)?;
+            object.set_render_mode(style.render)?;
+            object.set_stroke_color(style.stroke)?;
+            object.set_stroke_width(style.stroke_width)?;
+            let width = object.bounds()?.width().value.max(0.1);
+            let fit = match scale {
+                Some(scale) => scale,
+                None if local => (room / width).min(1.0),
+                None => 1.,
+            };
+            // Condense the text to 75 % at most, then make the font smaller. Below 35 %
+            // the text may run past its field instead of failing the whole document.
+            let condense = fit.max(0.75);
+            let shrink = (fit / condense).max(0.35);
+            let m = style.matrix;
+            object.reset_matrix(PdfMatrix::new(
+                m.a() * condense * shrink,
+                m.b() * condense * shrink,
+                m.c() * shrink,
+                m.d() * shrink,
+                origin.0,
+                origin.1,
+            ))?;
+            Ok(object)
+        }
+        // Units are disjoint, ascending index ranges; work backwards so indices stay valid.
+        for u in (0..styles.len()).rev() {
+            check()?;
+            if !changed_units[u] {
+                continue;
+            }
+            let style = &styles[u];
+            let mut objects = Vec::new();
+            // Text of this unit outside changed groups is set again as it was.
+            for (i, place) in places.iter().enumerate().filter(|(_, p)| p.unit == u) {
+                if owner[i].is_some_and(|g| replaced[g].is_some()) {
+                    continue;
+                }
+                objects.push(make(
+                    &document,
+                    &fonts,
+                    style,
+                    &place.span.text,
+                    style.merged,
+                    (place.piece.x, place.piece.y),
+                    place.span.available,
+                    None,
+                )?);
+            }
+            for &g in &anchored[u] {
+                let group = &groups[g];
+                // The style of the unit holding most of the group's characters.
+                let mut weight = std::collections::HashMap::new();
+                for &i in group.iter().flatten() {
+                    *weight.entry(places[i].unit).or_insert(0) += places[i].span.text.len();
+                }
+                let main = &styles[*weight.iter().max_by_key(|(_, w)| **w).unwrap().0];
+                let translated = replaced[g].as_deref().unwrap();
+                if group.len() == 1 && group[0].len() == 1 {
+                    let first = &places[group[0][0]];
+                    objects.push(make(
+                        &document,
+                        &fonts,
+                        main,
+                        translated,
+                        true,
+                        (first.piece.x, first.piece.y),
+                        first.span.available,
+                        None,
+                    )?);
+                    continue;
+                }
+                // Set the paragraph like a text editor: measured words, lines filled left
+                // to right, one scale for all lines so they look alike.
+                let (_, data) = &fonts[&main.local_font];
+                let face = ttf_parser::Face::parse(data, 0)
+                    .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
+                let em = main.size.value * main.matrix.a() / f32::from(face.units_per_em());
+                let width = |text: &str| -> f32 {
+                    text.chars()
+                        .filter_map(|c| face.glyph_index(c))
+                        .filter_map(|glyph| face.glyph_hor_advance(glyph))
+                        .map(|advance| f32::from(advance) * em)
+                        .sum()
+                };
+                let rooms = paragraphs::rooms(&all, group);
+                let (words, spaced) = paragraphs::tokens(translated);
+                // 26 % is the smallest size the single-line rule reaches (75 % x 35 %).
+                let (lines, scale) = paragraphs::fill(&words, spaced, width, &rooms, 0.26);
+                for (line, text) in group.iter().zip(lines) {
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let first = &places[line[0]];
+                    objects.push(make(
+                        &document,
+                        &fonts,
+                        main,
+                        &text,
+                        true,
+                        (first.piece.x, first.piece.y),
+                        0.,
+                        Some(scale),
+                    )?);
+                }
+            }
+            for &member in style.members.iter().rev() {
                 page.objects_mut().remove_object_at_index(member)?;
             }
             // Keep paint order: appending would move text above later graphics.
-            for replacement in replacements.into_iter().rev() {
+            for object in objects.into_iter().rev() {
                 page.objects_mut()
-                    .insert_object_at_index(index, replacement.into())?;
+                    .insert_object_at_index(style.index, object.into())?;
             }
+        }
+        // Link underlines (also under raised footnote marks) are separate thin paths. Under
+        // text that was set anew they would mark the wrong words, so those within changed
+        // lines are removed. Wider rules (such as under headings) stay.
+        let changed_lines: Vec<(f32, f32, f32, f32)> = groups
+            .iter()
+            .zip(&replaced)
+            .filter(|(_, lines)| lines.is_some())
+            .flat_map(|(group, _)| group.iter())
+            .map(|line| {
+                let right = line.iter().map(|&i| all[i].right).fold(f32::MIN, f32::max);
+                let size = line.iter().map(|&i| all[i].size).fold(0., f32::max);
+                (all[line[0]].x, right, all[line[0]].y, size)
+            })
+            .collect();
+        let underlines: Vec<usize> = page
+            .objects()
+            .iter()
+            .enumerate()
+            .filter(|(_, object)| object.as_path_object().is_some())
+            .filter_map(|(index, object)| Some((index, object.bounds().ok()?.to_rect())))
+            .filter(|(_, rect)| {
+                let (left, right) = (rect.left().value, rect.right().value);
+                let (bottom, top) = (rect.bottom().value, rect.top().value);
+                changed_lines.iter().any(|&(x, end, y, size)| {
+                    top - bottom <= 0.15 * size + 0.5
+                        && left >= x - 1.
+                        && right <= end + 1.
+                        && bottom >= y - 0.4 * size
+                        && top <= y + 0.5 * size
+                })
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for index in underlines.into_iter().rev() {
+            page.objects_mut().remove_object_at_index(index)?;
         }
         page.regenerate_content()?;
     }
@@ -741,7 +955,7 @@ mod tests {
             }
             .into())
         })?;
-        assert_eq!(calls, ["Preis", "Guten Tag 2026"]);
+        assert_eq!(calls, ["Guten Tag 2026", "Preis"]);
         let read = pdfium.load_pdf_from_byte_vec(output, None)?;
         let text = read.pages().get(0)?.text()?.all();
         // Windows fonts extract other separators; compare letters and digits only.
