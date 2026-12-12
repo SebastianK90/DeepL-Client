@@ -638,7 +638,9 @@ mod tests {
                 .any(|o| o.as_image_object().is_some())
         );
         assert_eq!(cover.text()?.all().trim(), "1");
-        assert!(read.pages().get(1)?.text()?.all().contains("Hello world"));
+        // Windows fonts extract the space as a no-break space.
+        let body = read.pages().get(1)?.text()?.all().replace('\u{a0}', " ");
+        assert!(body.contains("Hello world"), "{body:?}");
         Ok(())
     }
 
