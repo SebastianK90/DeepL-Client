@@ -1,5 +1,6 @@
 pub mod config;
 pub mod history;
+pub mod native_text;
 pub mod placement;
 pub mod popup;
 pub mod quick_session;

@@ -84,6 +84,12 @@ struct Bootstrap {
     startup_notice: Option<String>,
 }
 
+/// Interface language for texts shown outside the web UI.
+pub(crate) fn ui_language(app: &tauri::AppHandle) -> String {
+    app.try_state::<AppState>()
+        .and_then(|state| state.config.lock().ok().map(|c| c.ui_language.clone()))
+        .unwrap_or_else(|| "de".into())
+}
 fn lock<'a, T>(mutex: &'a Mutex<T>) -> Result<std::sync::MutexGuard<'a, T>, String> {
     mutex
         .lock()

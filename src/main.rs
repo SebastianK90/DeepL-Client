@@ -50,10 +50,18 @@ fn main() {
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }
     if let Err(error) = ui::run() {
-        eprintln!("DeepL Client could not be started: {error:#}");
+        let language = crate::core::config::Storage::discover()
+            .ok()
+            .and_then(|storage| storage.saved_ui_language())
+            .unwrap_or_else(|| "de".into());
+        let failed = crate::core::native_text::native_text(
+            &language,
+            crate::core::native_text::NativeText::StartupFailed,
+        );
+        eprintln!("{failed}: {error:#}");
         #[cfg(target_os = "windows")]
         {
-            let message: Vec<u16> = format!("DeepL Client could not be started:\n\n{error:#}")
+            let message: Vec<u16> = format!("{failed}:\n\n{error:#}")
                 .encode_utf16()
                 .chain(std::iter::once(0))
                 .collect();

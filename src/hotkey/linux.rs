@@ -36,10 +36,14 @@ async fn portal(app: AppHandle) -> anyhow::Result<()> {
     let proxy = GlobalShortcuts::new().await?;
     let session = proxy.create_session(Default::default()).await?;
     let mut activated = proxy.receive_activated().await?;
-    let shortcuts = [
-        NewShortcut::new("quick-translate", "Translate selected text")
-            .preferred_trigger("CTRL+ALT+d"),
-    ];
+    let shortcuts = [NewShortcut::new(
+        "quick-translate",
+        crate::core::native_text::native_text(
+            &crate::ui::ui_language(&app),
+            crate::core::native_text::NativeText::TranslateSelection,
+        ),
+    )
+    .preferred_trigger("CTRL+ALT+d")];
     proxy
         .bind_shortcuts(&session, &shortcuts, None, Default::default())
         .await?

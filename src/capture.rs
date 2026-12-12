@@ -590,6 +590,8 @@ pub(crate) struct CaptureFrame {
     height: u32,
     token: String,
     hint: String,
+    /// Interface language, so the selection window can translate errors.
+    language: String,
 }
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CaptureRect {

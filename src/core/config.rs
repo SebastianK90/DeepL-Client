@@ -199,6 +199,12 @@ impl Storage {
             history: dirs.data_local_dir().join("history.json"),
         })
     }
+    /// The interface language of a config that may be invalid otherwise; no defaults written.
+    pub fn saved_ui_language(&self) -> Option<String> {
+        let text = std::fs::read_to_string(&self.config).ok()?;
+        let table: toml::Table = toml::from_str(&text).ok()?;
+        Some(table.get("ui_language")?.as_str()?.to_owned())
+    }
     pub fn load_config(&self) -> Result<Config> {
         match std::fs::read_to_string(&self.config) {
             Ok(text) => {
@@ -399,6 +405,18 @@ mod tests {
                 .unwrap()
                 .contains("api_key")
         );
+    }
+    #[test]
+    fn startup_errors_find_the_ui_language_even_in_an_invalid_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Storage {
+            config: dir.path().join("config.toml"),
+            history: dir.path().join("history.json"),
+        };
+        assert_eq!(store.saved_ui_language(), None);
+        std::fs::write(&store.config, "ui_language = \"fr\"\nunknown_key = 1\n").unwrap();
+        assert!(store.load_config().is_err());
+        assert_eq!(store.saved_ui_language().as_deref(), Some("fr"));
     }
     #[test]
     fn all_six_ui_languages_persist_and_unknown_languages_are_rejected() {

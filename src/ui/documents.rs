@@ -279,14 +279,15 @@ pub async fn save_document(
         (name.clone(), bytes.clone())
     };
     #[cfg(target_os = "linux")]
-    let destination = choose_download_portal(&name).await?;
+    let destination = choose_download_portal(&name, &super::ui_language(&app)).await?;
     #[cfg(not(target_os = "linux"))]
     let destination = {
         // The owned native dialog must run on the application's UI thread.
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let language = super::ui_language(&app);
         app.run_on_main_thread(move || {
             let mut destination = PathBuf::from(name);
-            let result = if choose_download(&mut destination, &window) {
+            let result = if choose_download(&mut destination, &window, &language) {
                 Some(destination)
             } else {
                 None
@@ -311,7 +312,11 @@ pub async fn save_document(
 }
 
 #[cfg(target_os = "windows")]
-fn choose_download(destination: &mut std::path::PathBuf, owner: &tauri::Window) -> bool {
+fn choose_download(
+    destination: &mut std::path::PathBuf,
+    owner: &tauri::Window,
+    language: &str,
+) -> bool {
     use windows_sys::Win32::UI::Controls::Dialogs::{
         GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
@@ -323,7 +328,11 @@ fn choose_download(destination: &mut std::path::PathBuf, owner: &tauri::Window) 
     for (out, c) in filename.iter_mut().take(32767).zip(name.encode_utf16()) {
         *out = c;
     }
-    let filter: Vec<u16> = "All files\0*.*\0\0".encode_utf16().collect();
+    let all_files = crate::core::native_text::native_text(
+        language,
+        crate::core::native_text::NativeText::AllFiles,
+    );
+    let filter: Vec<u16> = format!("{all_files}\0*.*\0\0").encode_utf16().collect();
     let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     dialog.hwndOwner = owner
         .hwnd()
@@ -345,11 +354,14 @@ fn choose_download(destination: &mut std::path::PathBuf, owner: &tauri::Window) 
     destination.is_absolute()
 }
 #[cfg(target_os = "linux")]
-async fn choose_download_portal(name: &str) -> Result<Option<PathBuf>, String> {
+async fn choose_download_portal(name: &str, language: &str) -> Result<Option<PathBuf>, String> {
     use ashpd::desktop::{ResponseError, file_chooser::SelectedFiles};
     let response = async {
         SelectedFiles::save_file()
-            .title("Save document")
+            .title(crate::core::native_text::native_text(
+                language,
+                crate::core::native_text::NativeText::SaveDocument,
+            ))
             .current_name(name)
             .modal(true)
             .send()
@@ -374,7 +386,11 @@ async fn choose_download_portal(name: &str) -> Result<Option<PathBuf>, String> {
     }
 }
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-fn choose_download(_destination: &mut std::path::PathBuf, _owner: &tauri::Window) -> bool {
+fn choose_download(
+    _destination: &mut std::path::PathBuf,
+    _owner: &tauri::Window,
+    _language: &str,
+) -> bool {
     false
 }
 

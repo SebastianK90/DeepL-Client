@@ -70,6 +70,7 @@ pub(super) async fn select(
             height,
             encoded: base64::engine::general_purpose::STANDARD.encode(&bytes),
             hint,
+            language: crate::ui::ui_language(&app),
         }),
         sender,
     });
@@ -79,7 +80,10 @@ pub(super) async fn select(
         "capture-select",
         tauri::WebviewUrl::App("capture-area.html".into()),
     )
-    .title("DeepL – Select area")
+    .title(crate::core::native_text::native_text(
+        &crate::ui::ui_language(&app),
+        crate::core::native_text::NativeText::SelectArea,
+    ))
     .decorations(false)
     .fullscreen(true)
     .always_on_top(true)
