@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.27 — 2026-12-12
+
+- PDF translation no longer stops the whole document because of one page or one piece of text it cannot edit:
+  - pages without editable text (a picture, a cover image, a scanned page) stay as they are instead of failing with “A PDF page contains only an image…”;
+  - text that cannot be edited safely (symbol or icon fonts without a Unicode mapping, control characters, zero-size text) stays as it is instead of failing with “PDF text is not available as an editable text object.”
+- Only a PDF without any translatable text still reports that scanned PDFs are not supported.
+
 ## 0.1.26 — 2026-12-12
 
 - Windows: Ctrl+C+C no longer uses a system-wide low-level keyboard hook. The app now listens for clipboard changes (the official clipboard listener API) and triggers when another program writes the clipboard twice within the configured time while Ctrl is held. A global keyboard hook combined with clipboard access is a typical keylogger pattern and a likely reason for heuristic antivirus alerts.

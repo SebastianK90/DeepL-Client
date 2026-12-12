@@ -151,20 +151,23 @@ pub(super) fn plan_page(
             ensure!(*work <= 20_000_000, "Document too large.");
             spans(object, &text)?
         };
-        result.push(Unit { members, spans });
+        if !spans.is_empty() {
+            result.push(Unit { members, spans });
+        }
     }
     Ok(result)
 }
 
+/// No spans means the text cannot be edited safely (zero-size text, glyphs without
+/// Unicode such as icon fonts, control characters); the caller leaves it unchanged.
 fn build_spans<'a>(
     object: &PdfPageTextObject<'_>,
     chars: impl Iterator<Item = std::result::Result<PdfPageTextChar<'a>, PdfiumError>>,
 ) -> Result<Vec<Span>> {
     let matrix = object.matrix()?;
-    ensure!(
-        matrix.determinant().is_finite() && matrix.determinant().abs() > 0.000001,
-        "PDF text is not available as an editable text object."
-    );
+    if !(matrix.determinant().is_finite() && matrix.determinant().abs() > 0.000001) {
+        return Ok(Vec::new());
+    }
     let inverse = matrix.invert();
     let size = object.unscaled_font_size().value.abs().max(1.);
     let mut result: Vec<Span> = Vec::new();
@@ -175,17 +178,16 @@ fn build_spans<'a>(
         if character.is_generated()? {
             continue;
         }
-        let Some(c) = character.unicode_char() else {
-            anyhow::bail!("PDF text is not available as an editable text object.");
+        let Some(c) = character
+            .unicode_char()
+            .filter(|c| !c.is_control() || c.is_whitespace())
+        else {
+            return Ok(Vec::new());
         };
         if c.is_whitespace() {
             whitespace.push(c);
             continue;
         }
-        ensure!(
-            !c.is_control(),
-            "PDF text is not available as an editable text object."
-        );
         let (x, y) = inverse.apply_to_points(character.origin_x()?, character.origin_y()?);
         let bounds = character.loose_bounds()?.transform(inverse);
         let (x, y, right) = (x.value, y.value, bounds.right().value);
@@ -223,10 +225,6 @@ fn build_spans<'a>(
             result[i].available = (result[i + 1].x - result[i].x - size * 0.4).max(result[i].width);
         }
     }
-    ensure!(
-        !result.is_empty(),
-        "PDF text is not available as an editable text object."
-    );
     Ok(result)
 }
 

@@ -142,16 +142,11 @@ pub fn translate_cancellable(
             .map(|(_, rect)| rect.right().value)
             .fold(0f32, f32::max);
         let units = layout::plan_page(&page, &mut layout_work, check)?;
-        ensure!(
-            !units.is_empty()
-                || page.objects().iter().any(|o| o.as_text_object().is_some())
-                || page.text()?.all().trim().is_empty(),
-            "PDF text is not available as an editable text object."
-        );
-        ensure!(
-            !units.is_empty() || !page.objects().iter().any(|o| o.as_image_object().is_some()),
-            "A PDF page contains only an image. Layout OCR for scanned PDFs is not supported yet."
-        );
+        // A page without editable text (a picture, a scanned page, text kept only in
+        // annotations) stays as it is. Only a document with no such text at all fails.
+        if units.is_empty() {
+            continue;
+        }
         layout_spans += units.iter().map(|unit| unit.spans.len()).sum::<usize>();
         ensure!(layout_spans <= 100_000, "Document too large.");
         // Units are disjoint, ascending index ranges; work backwards so indices stay valid.
@@ -597,6 +592,53 @@ mod tests {
         let color = stroked.stroke_color()?;
         assert_eq!((color.red(), color.green(), color.blue()), (255, 0, 0));
         assert!((stroked.stroke_width()?.value - 2.).abs() < 0.01);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires embedded PDFium and replacement system fonts"]
+    fn picture_pages_stay_unchanged_while_text_pages_are_translated() -> Result<()> {
+        let pdfium = library()?;
+        let mut doc = pdfium.create_new_pdf()?;
+        let font = doc.fonts_mut().helvetica();
+        let picture = PdfPageImageObject::new_from_jpeg_reader(
+            &doc,
+            std::io::Cursor::new(include_bytes!("../../tests/fixtures/pixel.jpg")),
+        )?;
+        let mut cover = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        cover.objects_mut().add_image_object(picture)?;
+        // A page number is text, but nothing to translate.
+        cover.objects_mut().create_text_object(
+            PdfPoints::new(290.),
+            PdfPoints::new(30.),
+            "1",
+            font,
+            PdfPoints::new(10.),
+        )?;
+        drop(cover);
+        let mut body = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        body.objects_mut().create_text_object(
+            PdfPoints::new(50.),
+            PdfPoints::new(700.),
+            "Hallo Welt",
+            font,
+            PdfPoints::new(18.),
+        )?;
+        drop(body);
+        let output = translate(doc.save_to_bytes()?, |text| {
+            assert_eq!(text, "Hallo Welt");
+            Ok("Hello world".into())
+        })?;
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        let cover = read.pages().get(0)?;
+        assert!(
+            cover
+                .objects()
+                .iter()
+                .any(|o| o.as_image_object().is_some())
+        );
+        assert_eq!(cover.text()?.all().trim(), "1");
+        assert!(read.pages().get(1)?.text()?.all().contains("Hello world"));
         Ok(())
     }
 
