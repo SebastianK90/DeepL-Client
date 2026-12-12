@@ -16,4 +16,14 @@ const pdfFitMessages={
  it:'La traduzione non entra in modo leggibile nel campo di testo PDF originale.'
 };
 for(const [locale,expected] of Object.entries(pdfFitMessages)){applyLocale(locale);assert.equal(localizedError(pdfFitError),expected,`PDF fit error must use ${locale}`);}
+// The backend reports errors in English; every UI language must still get its own text.
+applyLocale('de');
+assert.equal(localizedError('Document translation cancelled.'),'Dokumentübersetzung abgebrochen.');
+assert.equal(localizedError('Please wait 7 more seconds.'),'Bitte noch 7 Sekunden warten.');
+assert.equal(localizedError('No male Edge voice available for pl-PL.'),'Keine männliche Edge-Stimme für pl-PL verfügbar.');
+assert.equal(localizedError('Wayland portal unavailable: no bus. Paste the clipboard into the window.'),'Wayland-Portal nicht verfügbar: no bus. Zwischenablage im Fenster einfügen.');
+assert.equal(localizedError('PDF replacement font missing: /x.ttf'),'PDF-Ersatzschrift fehlt: /x.ttf');
+assert.equal(localizedError('HTTP 429: Too many requests. Please try again later.').startsWith('HTTP 429: Zu viele'),true);
+applyLocale('fr');assert.equal(localizedError('Document translation cancelled.'),'Traduction du document annulée.');
+applyLocale('en');assert.equal(localizedError('Some unknown detail.'),'Some unknown detail.');
 console.log(`Locale catalog passed: ${messages.length} complete messages, six languages, unique keys, matching placeholders.`);

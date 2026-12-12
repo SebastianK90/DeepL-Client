@@ -106,7 +106,7 @@ pub(super) async fn open_language_popup(
     source: Option<bool>,
 ) -> Result<u64, String> {
     if window.label() != "quick" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     let source = source.unwrap_or(false) && mode == WorkMode::Translate;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
@@ -121,7 +121,7 @@ pub(super) async fn open_language_popup(
         || (anchor.x + anchor.width) * scale > f64::from(size.width) + 2.
         || (anchor.y + anchor.height) * scale > f64::from(size.height) + 2.
     {
-        return Err("Ungültiger Ziehbereich.".into());
+        return Err("Invalid drag area.".into());
     }
     #[cfg(target_os = "linux")]
     if super::linux_backend::uses_native_language_popover(&window).await?
@@ -163,7 +163,7 @@ pub(super) async fn open_language_popup(
                 && center.1 < f64::from(p.y) + f64::from(s.height)
         })
         .or_else(|| monitors.first())
-        .ok_or("Kein Bildschirm verfügbar.")?;
+        .ok_or("No display available.")?;
     let area = *monitor.work_area();
     let popup_scale = monitor.scale_factor();
     let placement = place_popup(
@@ -182,7 +182,7 @@ pub(super) async fn open_language_popup(
     );
     let popup = app
         .get_webview_window("quick-language")
-        .ok_or("Sprachauswahl nicht verfügbar.")?;
+        .ok_or("Language picker unavailable.")?;
     let owner = app.clone();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
@@ -250,7 +250,7 @@ pub(super) async fn resize_language_popup(
     sequence: u64,
 ) -> Result<(), String> {
     if window.label() != "quick-language" || rows > crate::core::LANGUAGES.len() {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     let owner = app.clone();
     app.run_on_main_thread(move || {
@@ -351,7 +351,7 @@ pub(super) async fn close_language_popup(
     revision: Option<u64>,
 ) -> Result<(), String> {
     if !["quick", "quick-language"].contains(&window.label()) {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     close_expected(&app, true, revision, false);
     Ok(())
@@ -365,7 +365,7 @@ pub(super) async fn choose_quick_language(
     code: String,
 ) -> Result<(), String> {
     if window.label() != "quick-language" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     choose(&app, revision, code)
 }
@@ -376,7 +376,7 @@ pub(super) fn choose(app: &tauri::AppHandle, revision: u64, code: String) -> Res
     let next = {
         let popup = lock(&state.language_popup)?;
         if !popup.session.accepts(revision) {
-            return Err("Diese Quick-Assist-Sitzung ist nicht mehr aktuell.".into());
+            return Err("This Quick Assist session is no longer current.".into());
         }
         mode = popup.mode;
         let source = popup.source;
@@ -385,9 +385,9 @@ pub(super) fn choose(app: &tauri::AppHandle, revision: u64, code: String) -> Res
             || (mode == WorkMode::Write && !crate::core::WRITE_LANGUAGES.contains(&code.as_str()))
         {
             return Err(if source {
-                "Ungültige Quellsprache."
+                "Invalid source language."
             } else {
-                "Ungültige Zielsprache."
+                "Invalid target language."
             }
             .into());
         }

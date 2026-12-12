@@ -79,7 +79,7 @@ fn receive_text(bytes: Vec<u8>) -> Result<String> {
     let text = String::from_utf8(bytes)?;
     ensure!(
         !text.trim().is_empty() && text.chars().count() <= 5000,
-        "Ungültiger PDF-Textbereich."
+        "Invalid PDF text section."
     );
     Ok(text)
 }
@@ -107,7 +107,7 @@ fn run(
 ) -> Result<Vec<u8>> {
     ensure!(
         bytes.len() <= super::MAX_BYTES && bytes.starts_with(b"%PDF-"),
-        "Ungültige PDF-Datei."
+        "Invalid PDF file."
     );
     check()?;
     let directory = tempfile::tempdir()?;
@@ -153,12 +153,12 @@ fn run(
         .child
         .stdin
         .take()
-        .ok_or_else(|| anyhow::anyhow!("PDF-Eingabe fehlt."))?;
+        .ok_or_else(|| anyhow::anyhow!("PDF input missing."))?;
     let mut stdout = worker
         .child
         .stdout
         .take()
-        .ok_or_else(|| anyhow::anyhow!("PDF-Ausgabe fehlt."))?;
+        .ok_or_else(|| anyhow::anyhow!("PDF output missing."))?;
     std::thread::scope(|scope| {
         let (write_tx, write_rx) = mpsc::sync_channel::<Frame>(1);
         let (events_tx, events_rx) = mpsc::sync_channel(2);
@@ -191,10 +191,7 @@ fn run(
             let mut characters = 0usize;
             loop {
                 check()?;
-                ensure!(
-                    start.elapsed() < OVERALL,
-                    "Zeitlimit für die PDF-Verarbeitung überschritten."
-                );
+                ensure!(start.elapsed() < OVERALL, "PDF processing timed out.");
                 if !pending_write && let Some(Frame { kind, bytes }) = pending.take() {
                     match kind {
                         REQUEST => {
@@ -203,13 +200,13 @@ fn run(
                             characters += text.chars().count();
                             ensure!(
                                 requests <= 10_000 && characters <= 300_000,
-                                "PDF enthält zu viele Textbereiche."
+                                "The PDF contains too many text sections."
                             );
                             let translated = translator(&text)?;
                             check()?;
                             ensure!(
                                 !translated.trim().is_empty() && translated.len() <= 20_000,
-                                "Ungültige PDF-Übersetzung."
+                                "Invalid PDF translation."
                             );
                             write_tx.send(Frame {
                                 kind: RESPONSE,
@@ -219,7 +216,7 @@ fn run(
                             deadline = Instant::now();
                         }
                         OUTPUT => {
-                            ensure!(bytes.starts_with(b"%PDF-"), "Ungültiges Ausgabedokument.");
+                            ensure!(bytes.starts_with(b"%PDF-"), "Invalid output document.");
                             let exit = Instant::now();
                             loop {
                                 check()?;
@@ -229,7 +226,7 @@ fn run(
                                 }
                                 ensure!(
                                     exit.elapsed() < Duration::from_secs(5),
-                                    "PDF-Prozess wurde nicht beendet."
+                                    "The PDF process did not exit."
                                 );
                                 std::thread::sleep(Duration::from_millis(10));
                             }
@@ -238,14 +235,11 @@ fn run(
                         _ => unreachable!(),
                     }
                 }
-                ensure!(
-                    deadline.elapsed() < idle,
-                    "Zeitlimit für die PDF-Verarbeitung überschritten."
-                );
+                ensure!(deadline.elapsed() < idle, "PDF processing timed out.");
                 match events_rx.recv_timeout(Duration::from_millis(50)) {
                     Ok(Event::Written(result)) => {
                         result?;
-                        ensure!(pending_write, "Ungültiger PDF-Prozesszustand.");
+                        ensure!(pending_write, "Invalid PDF process state.");
                         pending_write = false;
                         deadline = Instant::now();
                     }
@@ -270,7 +264,7 @@ fn run(
 pub(crate) fn child_entry() -> Result<()> {
     ensure!(
         std::env::var_os("DEEPL_PDF_WORKER").as_deref() == Some(std::ffi::OsStr::new("1")),
-        "Ungültiger PDF-Prozessaufruf."
+        "Invalid PDF process call."
     );
     let mut stdin = std::io::stdin().lock();
     let mut stdout = std::io::stdout().lock();
@@ -280,7 +274,7 @@ pub(crate) fn child_entry() -> Result<()> {
         |text| {
             ensure!(
                 text.len() <= 20_000 && text.chars().count() <= 5000,
-                "PDF-Text zu groß."
+                "PDF text too large."
             );
             protocol::write(
                 &mut stdout,
@@ -296,7 +290,7 @@ pub(crate) fn child_entry() -> Result<()> {
     );
     match result {
         Ok(bytes) => {
-            ensure!(bytes.len() <= 128 * 1024 * 1024, "PDF-Ausgabe zu groß.");
+            ensure!(bytes.len() <= 128 * 1024 * 1024, "PDF output too large.");
             protocol::write(
                 &mut stdout,
                 &Frame {
@@ -469,7 +463,7 @@ pub(crate) fn self_test() -> Result<()> {
     )?;
     ensure!(
         calls == 1,
-        "PDF-Prozess hat den Übersetzungsbroker nicht benutzt."
+        "The PDF process did not use the translation broker."
     );
     let result = library.load_pdf_from_byte_vec(output, None)?;
     let page = result.pages().get(0)?;

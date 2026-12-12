@@ -64,7 +64,7 @@ pub fn start(app: tauri::AppHandle, ms: u64) {
         if hook.is_null() {
             crate::ui::set_hotkey_status(
                 &hook_app,
-                "Windows-Tastaturhook konnte nicht registriert werden.",
+                "The Windows keyboard hook could not be registered.",
             );
             return;
         }

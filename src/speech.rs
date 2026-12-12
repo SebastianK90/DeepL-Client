@@ -75,7 +75,7 @@ impl SpeechClient {
                 .redirect(reqwest::redirect::Policy::none())
                 .user_agent("Mozilla/5.0 Edg/155.0.0.0")
                 .build()
-                .map_err(|_| anyhow::anyhow!("Sprachausgabe konnte nicht initialisiert werden."))?,
+                .map_err(|_| anyhow::anyhow!("Speech could not be initialized."))?,
             catalog: Mutex::new(None),
             failed_voices: Mutex::new(HashMap::new()),
         })
@@ -119,9 +119,9 @@ impl SpeechClient {
                 ))
             };
             let connection = async {
-                msedge_tts_split_async().await.map_err(|_| {
-                    anyhow::anyhow!("Edge-Sprachausgabe ist derzeit nicht erreichbar.")
-                })
+                msedge_tts_split_async()
+                    .await
+                    .map_err(|_| anyhow::anyhow!("Edge speech is currently unavailable."))
             };
             let ((mut selected, mut recovery), initial_connection) =
                 tokio::try_join!(selection, connection)?;
@@ -176,14 +176,14 @@ impl SpeechClient {
                     let (mut sender, mut receiver) = match connection.take() {
                         Some(value) => value,
                         None => msedge_tts_split_async().await.map_err(|_| {
-                            anyhow::anyhow!("Edge-Sprachausgabe ist derzeit nicht erreichbar.")
+                            anyhow::anyhow!("Edge speech is currently unavailable.")
                         })?,
                     };
                     if sender.send(escaped, &config).await.is_err() {
                         if attempt < 2 {
                             continue;
                         }
-                        bail!("Edge-Sprachausgabe konnte nicht gestartet werden.");
+                        bail!("Edge speech could not be started.");
                     }
                     let mut receive_failed = false;
                     while receiver.can_read().await {
@@ -207,12 +207,12 @@ impl SpeechClient {
                     }
                     if audio.len() > before {
                         if receive_failed {
-                            bail!("Edge-Sprachausgabe konnte nicht empfangen werden.");
+                            bail!("Edge speech could not be received.");
                         }
                         break;
                     }
                     if attempt == 2 {
-                        bail!("Edge-Sprachausgabe hat keine Audiodaten geliefert.");
+                        bail!("Edge speech returned no audio.");
                     }
                 }
             }
@@ -224,7 +224,7 @@ impl SpeechClient {
             Ok(output)
         })
         .await
-        .map_err(|_| anyhow::anyhow!("Zeitüberschreitung bei der Edge-Sprachausgabe."))?
+        .map_err(|_| anyhow::anyhow!("Edge speech timed out."))?
     }
 
     async fn fetch_catalog(&self) -> Result<Vec<Voice>> {
@@ -234,28 +234,28 @@ impl SpeechClient {
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
-            .map_err(|_| anyhow::anyhow!("Edge-Stimmenliste konnte nicht geladen werden."))?;
+            .map_err(|_| anyhow::anyhow!("Edge voice list could not be loaded."))?;
         if response
             .content_length()
             .is_some_and(|size| size > MAX_CATALOG_BYTES as u64)
         {
-            bail!("Edge-Stimmenliste überschreitet die Größenbegrenzung.");
+            bail!("Edge voice list exceeds the size limit.");
         }
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| anyhow::anyhow!("Edge-Stimmenliste konnte nicht empfangen werden."))?
+            .map_err(|_| anyhow::anyhow!("Edge voice list could not be received."))?
         {
             if bytes.len().saturating_add(chunk.len()) > MAX_CATALOG_BYTES {
-                bail!("Edge-Stimmenliste überschreitet die Größenbegrenzung.");
+                bail!("Edge voice list exceeds the size limit.");
             }
             bytes.extend_from_slice(&chunk);
         }
         let voices: Vec<Voice> = serde_json::from_slice(&bytes)
-            .map_err(|_| anyhow::anyhow!("Edge-Stimmenliste ist ungültig."))?;
+            .map_err(|_| anyhow::anyhow!("Edge voice list is invalid."))?;
         if voices.is_empty() {
-            bail!("Edge-Stimmenliste ist leer.");
+            bail!("Edge voice list is empty.");
         }
         Ok(voices)
     }
@@ -263,7 +263,7 @@ impl SpeechClient {
 
 fn append_audio(audio: &mut Vec<u8>, chunk: &[u8]) -> Result<()> {
     if audio.len().saturating_add(chunk.len()) > MAX_AUDIO_BYTES {
-        bail!("Die Sprachausgabe überschreitet die Größenbegrenzung.");
+        bail!("Speech audio exceeds the size limit.");
     }
     audio.extend_from_slice(chunk);
     Ok(())
@@ -271,15 +271,15 @@ fn append_audio(audio: &mut Vec<u8>, chunk: &[u8]) -> Result<()> {
 
 fn prepare_text(text: &str) -> Result<String> {
     if text.trim().is_empty() {
-        bail!("Kein Text für die Sprachausgabe vorhanden.");
+        bail!("No text to read aloud.");
     }
     if text.chars().count() > MAX_TEXT_CHARS {
-        bail!("Die Sprachausgabe unterstützt höchstens 30.000 Zeichen.");
+        bail!("Speech supports up to 30,000 characters.");
     }
     if text.chars().any(|c| {
         !matches!(c, '\t' | '\n' | '\r') && (c < ' ' || c == '\u{fffe}' || c == '\u{ffff}')
     }) {
-        bail!("Der Text enthält ungültige Steuerzeichen.");
+        bail!("Text contains invalid control characters.");
     }
     Ok(text
         .replace('&', "&amp;")
@@ -358,7 +358,7 @@ fn preference(language: &str) -> Result<(&'static str, &'static str, &'static st
             "LV" | "LV-LV" => ("lv-LV", "lv-LV-NilsNeural", ""),
             "AR" | "AR-AE" => ("ar-AE", "ar-AE-HamdanNeural", ""),
             "SV" | "SV-SE" => ("sv-SE", "sv-SE-MattiasNeural", ""),
-            _ => bail!("Für diese Sprache ist keine Edge-Stimme konfiguriert."),
+            _ => bail!("No Edge voice is configured for this language."),
         },
     )
 }
@@ -384,7 +384,7 @@ fn resolve_voice(language: &str, catalog: &[Voice]) -> Result<ResolvedVoice> {
                 .find(|v| v.short_name == substitute)
         })
         .or_else(|| catalog.iter().filter(valid).min_by_key(|v| &v.short_name))
-        .ok_or_else(|| anyhow::anyhow!("Keine männliche Edge-Stimme für {locale} verfügbar."))?;
+        .ok_or_else(|| anyhow::anyhow!("No male Edge voice available for {locale}."))?;
     Ok(ResolvedVoice {
         voice: selected.short_name.clone(),
         preferred_voice: preferred.into(),

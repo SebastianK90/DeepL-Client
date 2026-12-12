@@ -31,11 +31,11 @@ fn load() -> Result<Loaded> {
     let base = if std::env::var_os("DEEPL_PDF_WORKER").as_deref() == Some(std::ffi::OsStr::new("1"))
     {
         std::path::PathBuf::from(
-            std::env::var_os("DEEPL_PDF_ENGINE_CACHE").context("PDF-Prozesscache fehlt.")?,
+            std::env::var_os("DEEPL_PDF_ENGINE_CACHE").context("PDF process cache missing.")?,
         )
     } else {
         directories::ProjectDirs::from("dev", "Local", "DeepLClient")
-            .context("Cache-Verzeichnis nicht verfügbar.")?
+            .context("Cache directory unavailable.")?
             .cache_dir()
             .join("pdf-engine")
     };
@@ -75,8 +75,7 @@ fn load() -> Result<Loaded> {
     file.sync_all()?;
     drop(file);
     let pdfium = Pdfium::new(
-        Pdfium::bind_to_library(&path)
-            .context("Die integrierte PDF-Engine konnte nicht geladen werden.")?,
+        Pdfium::bind_to_library(&path).context("The built-in PDF engine could not be loaded.")?,
     );
     Ok(Loaded {
         pdfium,
@@ -123,9 +122,9 @@ pub fn licenses() -> Result<String> {
 #[tauri::command]
 pub fn third_party_licenses(window: tauri::WebviewWindow) -> std::result::Result<String, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
-    licenses().map_err(|_| "Lizenzen konnten nicht geladen werden.".into())
+    licenses().map_err(|_| "Licenses could not be loaded.".into())
 }
 #[cfg(test)]
 mod tests {

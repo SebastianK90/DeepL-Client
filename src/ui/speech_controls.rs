@@ -37,7 +37,7 @@ pub(super) fn begin_speech_session(
     state: State<'_, AppState>,
 ) -> Result<u64, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     Ok(lock(&state.speech_requests)?.begin())
 }
@@ -49,7 +49,7 @@ pub(super) fn cancel_speech(
     sequence: u64,
 ) -> Result<(), String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     lock(&state.speech_requests)?.advance(session, sequence);
     Ok(())
@@ -96,12 +96,12 @@ async fn run_speech(
     on_audio: Option<tauri::ipc::Channel<crate::speech::SpeechEvent>>,
 ) -> Result<crate::speech::SpeechOutput, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     let mut cancellation = {
         let mut requests = lock(&state.speech_requests)?;
         if !requests.advance(session, sequence) {
-            return Err("Vorlesen abgebrochen.".into());
+            return Err("Speech cancelled.".into());
         }
         requests.cancel.subscribe()
     };
@@ -110,13 +110,13 @@ async fn run_speech(
             .as_ref()
             .expect("stream channel present")
             .send(event)
-            .map_err(|_| anyhow::anyhow!("Vorlesen abgebrochen."))
+            .map_err(|_| anyhow::anyhow!("Speech cancelled."))
     };
     let sink = on_audio.as_ref().map(|_| {
         &send as &(dyn Fn(crate::speech::SpeechEvent) -> anyhow::Result<()> + Send + Sync)
     });
     tokio::select! {biased;
-        _=cancellation.changed()=>Err("Vorlesen abgebrochen.".into()),
+        _=cancellation.changed()=>Err("Speech cancelled.".into()),
         output=state.speech.synthesize_stream(&text,&language,sink)=>output.map_err(|e|e.to_string()),
     }
 }

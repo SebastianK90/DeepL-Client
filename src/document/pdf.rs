@@ -63,7 +63,7 @@ fn font_path(family: &str, bold: bool, italic: bool) -> Result<PathBuf> {
     let path = root.join(name);
     ensure!(
         path.is_file(),
-        "PDF-Ersatzschrift fehlt: {}",
+        "PDF replacement font missing: {}",
         path.display()
     );
     Ok(path)
@@ -82,14 +82,14 @@ pub fn translate_cancellable(
     check: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<u8>> {
     check()?;
-    ensure!(bytes.starts_with(b"%PDF-"), "Ungültige PDF-Datei.");
+    ensure!(bytes.starts_with(b"%PDF-"), "Invalid PDF file.");
     let pdfium = library()?;
     let mut document = pdfium
         .load_pdf_from_byte_vec(bytes, None)
-        .context("PDF konnte nicht geöffnet werden (ggf. verschlüsselt).")?;
+        .context("The PDF could not be opened (it may be encrypted).")?;
     ensure!(
         document.signatures().is_empty(),
-        "Signierte PDFs werden nicht verändert."
+        "Signed PDFs are not modified."
     );
     ensure!(document.pages().len() <= 500, "Maximal 500 PDF-Seiten.");
     // Embed full Unicode TrueType fonts rather than reuse an incomplete source subset.
@@ -128,7 +128,7 @@ pub fn translate_cancellable(
                 .objects()
                 .iter()
                 .any(|o| o.as_x_object_form_object().is_some()),
-            "PDF enthält verschachtelte Form-Objekte; verlustfreie Bearbeitung wird noch nicht unterstützt."
+            "The PDF contains nested form objects; lossless editing is not supported yet."
         );
         let regions: Vec<_> = page
             .objects()
@@ -146,14 +146,14 @@ pub fn translate_cancellable(
             !units.is_empty()
                 || page.objects().iter().any(|o| o.as_text_object().is_some())
                 || page.text()?.all().trim().is_empty(),
-            "PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar."
+            "PDF text is not available as an editable text object."
         );
         ensure!(
             !units.is_empty() || !page.objects().iter().any(|o| o.as_image_object().is_some()),
-            "Eine PDF-Seite enthält nur ein Bild. Layout-OCR für gescannte PDFs wird noch nicht unterstützt."
+            "A PDF page contains only an image. Layout OCR for scanned PDFs is not supported yet."
         );
         layout_spans += units.iter().map(|unit| unit.spans.len()).sum::<usize>();
-        ensure!(layout_spans <= 100_000, "Dokument zu groß.");
+        ensure!(layout_spans <= 100_000, "Document too large.");
         // Units are disjoint, ascending index ranges; work backwards so indices stay valid.
         for layout::Unit { members, mut spans } in units.into_iter().rev() {
             check()?;
@@ -164,7 +164,7 @@ pub fn translate_cancellable(
             let text = original.as_text_object().unwrap();
             ensure!(
                 spans.iter().all(|span| span.text.chars().count() <= 5000),
-                "Ein PDF-Textobjekt überschreitet 5.000 Zeichen."
+                "A PDF text object exceeds 5,000 characters."
             );
             let matrix = text.matrix()?;
             let size = text.unscaled_font_size();
@@ -207,7 +207,7 @@ pub fn translate_cancellable(
             let bold = font.name().to_lowercase().contains("bold");
             let (token, data) = &fonts[&font_path(&font.name(), bold, font.is_italic())?];
             let face = ttf_parser::Face::parse(data, 0)
-                .map_err(|_| anyhow::anyhow!("PDF-Schrift ungültig."))?;
+                .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
             let mut replacements = Vec::new();
             let mut changed = false;
             for span in spans {
@@ -218,10 +218,10 @@ pub fn translate_cancellable(
                 } else {
                     span.text.clone()
                 };
-                ensure!(!translated.trim().is_empty(), "Leere PDF-Übersetzung.");
+                ensure!(!translated.trim().is_empty(), "Empty PDF translation.");
                 ensure!(
                     translated.len() <= super::MAX_TRANSLATION_BYTES,
-                    "Dokument zu groß."
+                    "Document too large."
                 );
                 let changed_span = translated != span.text;
                 changed |= changed_span;
@@ -231,7 +231,7 @@ pub fn translate_cancellable(
                         translated
                             .chars()
                             .all(|c| c.is_whitespace() || face.glyph_index(c).is_some()),
-                        "Die lokale PDF-Schrift enthält nicht alle Zeichen der Zielsprache."
+                        "The local PDF font does not contain all characters of the target language."
                     );
                 }
                 let selected_font = if local { *token } else { font.token() };
@@ -249,7 +249,7 @@ pub fn translate_cancellable(
                 };
                 ensure!(
                     fit >= 0.5,
-                    "Die Übersetzung passt nicht lesbar in das ursprüngliche PDF-Textfeld."
+                    "The translation cannot fit legibly into the original PDF text field."
                 );
                 let (x, y) = matrix.apply_to_points(PdfPoints::new(span.x), PdfPoints::new(span.y));
                 replacement.reset_matrix(PdfMatrix::new(
@@ -283,7 +283,7 @@ pub fn translate_cancellable(
     }
     ensure!(
         count > 0,
-        "PDF enthält keinen bearbeitbaren Text. Gescannte PDFs benötigen Layout-OCR und werden noch nicht unterstützt."
+        "The PDF contains no editable text. Scanned PDFs need layout OCR and are not supported yet."
     );
     Ok(document.save_to_bytes()?)
 }
@@ -709,7 +709,12 @@ mod tests {
             result.is_err(),
             "rotated text must obey the same readability limit as horizontal text"
         );
-        assert!(result.unwrap_err().to_string().contains("nicht lesbar"));
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("cannot fit legibly")
+        );
         Ok(())
     }
 

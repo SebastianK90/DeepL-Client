@@ -66,7 +66,7 @@ impl DictionaryClient {
                 .redirect(reqwest::redirect::Policy::none())
                 .user_agent(concat!("DeepLClient/", env!("CARGO_PKG_VERSION")))
                 .build()
-                .map_err(|_| anyhow::anyhow!("Wörterbuch konnte nicht initialisiert werden."))?,
+                .map_err(|_| anyhow::anyhow!("Dictionary could not be initialized."))?,
             cache: Mutex::new(VecDeque::new()),
             request_gate: Mutex::new(()),
         })
@@ -92,7 +92,7 @@ impl DictionaryClient {
             "fr" => "fr",
             "ja" => "ja",
             "it" => "it",
-            _ => bail!("Ungültige Wörterbuchanfrage."),
+            _ => bail!("Invalid dictionary request."),
         };
         let key = format!("{source_code}:{target_code}:{ui}:{query}");
         // Serializing dictionary lookups also coalesces identical simultaneous requests.
@@ -122,7 +122,7 @@ impl DictionaryClient {
             .form(&[("query", query.as_str())])
             .send()
             .await
-            .map_err(|_| anyhow::anyhow!("Wörterbuch ist derzeit nicht erreichbar."))?;
+            .map_err(|_| anyhow::anyhow!("Dictionary is currently unavailable."))?;
         let html = read_response(response).await?;
         let value = parse_dictionary(&html, source_code, query)?;
         let mut cache = self.cache.lock().await;
@@ -150,14 +150,14 @@ fn validate_query(input: &str) -> Result<String> {
         .chars()
         .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
     {
-        bail!("Ungültige Wörterbuchanfrage.");
+        bail!("Invalid dictionary request.");
     }
     let query = input.split_whitespace().collect::<Vec<_>>().join(" ");
     if query.is_empty() {
-        bail!("Kein Wort für das Wörterbuch ausgewählt.");
+        bail!("No word selected for the dictionary.");
     }
     if query.chars().count() > MAX_QUERY_CHARS {
-        bail!("Die Wörterbuchsuche unterstützt höchstens 120 Zeichen.");
+        bail!("Dictionary searches support up to 120 characters.");
     }
     Ok(query)
 }
@@ -196,13 +196,13 @@ fn supported_pair(source: &str, target: &str) -> bool {
 
 async fn read_response(mut response: reqwest::Response) -> Result<String> {
     if !response.status().is_success() {
-        bail!("Wörterbuchanfrage wurde abgelehnt.");
+        bail!("Dictionary request was rejected.");
     }
     if response
         .content_length()
         .is_some_and(|size| size > MAX_RESPONSE_BYTES as u64)
     {
-        bail!("Wörterbuchantwort überschreitet die Größenbegrenzung.");
+        bail!("Dictionary response exceeds the size limit.");
     }
     let content_type = response
         .headers()
@@ -214,10 +214,10 @@ async fn read_response(mut response: reqwest::Response) -> Result<String> {
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|_| anyhow::anyhow!("Wörterbuch ist derzeit nicht erreichbar."))?
+        .map_err(|_| anyhow::anyhow!("Dictionary is currently unavailable."))?
     {
         if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            bail!("Wörterbuchantwort überschreitet die Größenbegrenzung.");
+            bail!("Dictionary response exceeds the size limit.");
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -234,7 +234,7 @@ fn decode_html(bytes: &[u8], content_type: &str) -> Result<String> {
         match label {
             "latin-9" | "latin9" => ISO_8859_15,
             _ => Encoding::for_label(label.as_bytes())
-                .ok_or_else(|| anyhow::anyhow!("Wörterbuchantwort ist ungültig."))?,
+                .ok_or_else(|| anyhow::anyhow!("Dictionary response is invalid."))?,
         }
     } else if marker.contains("data-lingueeencoding='latin-9'")
         || marker.contains("data-lingueeencoding=\"latin-9\"")
@@ -245,7 +245,7 @@ fn decode_html(bytes: &[u8], content_type: &str) -> Result<String> {
     };
     let (decoded, invalid) = encoding.decode_without_bom_handling(bytes);
     if invalid {
-        bail!("Wörterbuchantwort ist ungültig.");
+        bail!("Dictionary response is invalid.");
     }
     Ok(decoded.into_owned())
 }
@@ -287,7 +287,7 @@ fn parse_dictionary(html: &str, source_code: &str, query: String) -> Result<Dict
     let fragment = Html::parse_fragment(html);
     let data = selector("#data");
     if fragment.select(&data).next().is_none() {
-        bail!("Wörterbuchantwort ist ungültig.");
+        bail!("Dictionary response is invalid.");
     }
     let root_selector =
         selector(".isMainTerm:not(.spell_suggestion), .isForeignTerm:not(.spell_suggestion)");
@@ -459,7 +459,7 @@ mod tests {
             )
             .unwrap_err()
             .to_string()
-            .contains("ungültig")
+            .contains("invalid")
         );
         assert_eq!(
             parse_dictionary(FIXTURE, "RU", "x".into())
@@ -540,17 +540,17 @@ mod tests {
             read_response(local_response(200, vec![b'x'; MAX_RESPONSE_BYTES + 1], false).await)
                 .await
                 .unwrap_err();
-        assert!(error.to_string().contains("Größenbegrenzung"));
+        assert!(error.to_string().contains("size limit"));
         let error =
             read_response(local_response(200, vec![b'x'; MAX_RESPONSE_BYTES + 1], true).await)
                 .await
                 .unwrap_err();
-        assert!(error.to_string().contains("Größenbegrenzung"));
+        assert!(error.to_string().contains("size limit"));
         let error =
             read_response(local_response(403, b"private rejection payload".to_vec(), false).await)
                 .await
                 .unwrap_err();
-        assert_eq!(error.to_string(), "Wörterbuchanfrage wurde abgelehnt.");
+        assert_eq!(error.to_string(), "Dictionary request was rejected.");
     }
     #[tokio::test]
     #[ignore = "contacts the real DeepL dictionary using a synthetic public word"]

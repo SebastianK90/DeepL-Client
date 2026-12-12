@@ -41,9 +41,7 @@ pub(super) fn run(
         .stderr(Stdio::null());
     let mut worker = Worker(
         command.spawn().map_err(|_| {
-            anyhow::anyhow!(
-                "OCR-Prozess konnte nicht gestartet werden. Bitte Tesseract installieren."
-            )
+            anyhow::anyhow!("The OCR process could not be started. Please install Tesseract.")
         })?,
         true,
     );
@@ -51,12 +49,12 @@ pub(super) fn run(
         .0
         .stdin
         .take()
-        .ok_or_else(|| anyhow::anyhow!("OCR-Eingabe fehlt."))?;
+        .ok_or_else(|| anyhow::anyhow!("OCR input missing."))?;
     let stdout = worker
         .0
         .stdout
         .take()
-        .ok_or_else(|| anyhow::anyhow!("OCR-Ausgabe fehlt."))?;
+        .ok_or_else(|| anyhow::anyhow!("OCR output missing."))?;
     std::thread::scope(|scope| {
         let (input_tx, input_rx) = mpsc::channel();
         let (output_tx, output_rx) = mpsc::channel();
@@ -82,10 +80,7 @@ pub(super) fn run(
                 }
                 if let Ok(result) = output_rx.try_recv() {
                     let bytes = result?;
-                    ensure!(
-                        bytes.len() <= limit,
-                        "OCR-Ausgabe überschreitet die Größenbegrenzung."
-                    );
+                    ensure!(bytes.len() <= limit, "OCR output exceeds the size limit.");
                     output = Some(bytes);
                 }
                 if status.is_none() {
@@ -98,7 +93,7 @@ pub(super) fn run(
                     }
                 }
                 if started.elapsed() >= timeout {
-                    bail!("Zeitlimit für die Bilderkennung überschritten.");
+                    bail!("Text recognition timed out.");
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -151,7 +146,7 @@ mod tests {
     fn caps_stdout_and_kills_an_infinite_writer() {
         let start = Instant::now();
         let result = run(shell("cat /dev/zero"), &[], Duration::from_secs(5), 1024);
-        assert!(result.unwrap_err().to_string().contains("Größenbegrenzung"));
+        assert!(result.unwrap_err().to_string().contains("size limit"));
         assert!(start.elapsed() < Duration::from_secs(3));
     }
     #[test]

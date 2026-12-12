@@ -384,6 +384,99 @@ messages.push(
 ['Wortabfrage abgebrochen.','Word lookup cancelled.','Vyhledávání slova zrušeno.','Recherche du mot annulée.','単語の検索をキャンセルしました。','Ricerca della parola annullata.'],
 ['Wortklick: Alternativen und Wörterbuch. Dabei werden Original und Übersetzung an den DeepL-Webdienst gesendet.','Click a word for alternatives and the dictionary. This sends the original and translation to the DeepL web service.','Kliknutím na slovo zobrazíte alternativy a slovník. Originál a překlad se odešlou webové službě DeepL.','Cliquez sur un mot pour afficher les alternatives et le dictionnaire. L’original et la traduction sont envoyés au service web DeepL.','単語をクリックすると代替表現と辞書を表示します。原文と翻訳は DeepL の Web サービスに送信されます。','Fai clic su una parola per alternative e dizionario. L’originale e la traduzione vengono inviati al servizio web DeepL.']
 );
+messages.push(
+// Backend messages: the Rust code reports them in English (column 2).
+["Aufnahme nicht mehr aktuell.", "Capture is no longer current.", "Snímek již není aktuální.", "La capture n’est plus à jour.", "キャプチャはもう最新ではありません。", "L’acquisizione non è più attuale."],
+["Aufnahme nicht verfügbar.", "Capture unavailable.", "Snímek není dostupný.", "Capture indisponible.", "キャプチャを利用できません。", "Acquisizione non disponibile."],
+["Ausgabe zu groß.", "Output too large.", "Výstup je příliš velký.", "Sortie trop volumineuse.", "出力が大きすぎます。", "Output troppo grande."],
+["Ausgabedokument ist zu groß.", "Output document is too large.", "Výstupní dokument je příliš velký.", "Le document de sortie est trop volumineux.", "出力ドキュメントが大きすぎます。", "Il documento di output è troppo grande."],
+["Benutzerverzeichnis nicht verfügbar", "User directory unavailable", "Uživatelská složka není dostupná", "Dossier utilisateur indisponible", "ユーザーフォルダーを利用できません", "Cartella utente non disponibile"],
+["Bilderkennung wird auf diesem System nicht unterstützt.", "Text recognition is not supported on this system.", "Rozpoznávání textu není v tomto systému podporováno.", "La reconnaissance de texte n’est pas prise en charge sur ce système.", "このシステムでは文字認識に対応していません。", "Il riconoscimento del testo non è supportato su questo sistema."],
+["Bitte eine lokale Datei auswählen.", "Please select a local file.", "Vyberte místní soubor.", "Veuillez sélectionner un fichier local.", "ローカルファイルを選択してください。", "Seleziona un file locale."],
+["Bitte eine reguläre Datei auswählen.", "Please select a regular file.", "Vyberte běžný soubor.", "Veuillez sélectionner un fichier ordinaire.", "通常のファイルを選択してください。", "Seleziona un file normale."],
+["Cache-Verzeichnis nicht verfügbar.", "Cache directory unavailable.", "Složka mezipaměti není dostupná.", "Dossier de cache indisponible.", "キャッシュフォルダーを利用できません。", "Cartella della cache non disponibile."],
+["Das Bild ist zu groß (maximal 32 MB).", "The image is too large (maximum 32 MB).", "Obrázek je příliš velký (nejvýše 32 MB).", "L’image est trop volumineuse (32 Mo maximum).", "画像が大きすぎます（最大 32 MB）。", "L’immagine è troppo grande (massimo 32 MB)."],
+["Das Bild ist zu groß für die Texterkennung (maximal 16 Millionen Pixel).", "The image is too large for text recognition (maximum 16 million pixels).", "Obrázek je pro rozpoznávání textu příliš velký (nejvýše 16 milionů pixelů).", "L’image est trop grande pour la reconnaissance de texte (16 millions de pixels maximum).", "文字認識には画像が大きすぎます（最大 1,600 万ピクセル）。", "L’immagine è troppo grande per il riconoscimento del testo (massimo 16 milioni di pixel)."],
+["Das Screenshot-Portal hat keine lokale Bilddatei geliefert.", "The screenshot portal did not return a local image file.", "Portál snímků obrazovky nevrátil místní soubor obrázku.", "Le portail de capture d’écran n’a pas fourni de fichier image local.", "スクリーンショットポータルがローカル画像ファイルを返しませんでした。", "Il portale degli screenshot non ha restituito un file immagine locale."],
+["Das Screenshot-Portal lieferte eine alte Datei.", "The screenshot portal returned an old file.", "Portál snímků obrazovky vrátil starý soubor.", "Le portail de capture d’écran a fourni un ancien fichier.", "スクリーンショットポータルが古いファイルを返しました。", "Il portale degli screenshot ha restituito un file vecchio."],
+["Dateiinhalt und Dateityp stimmen nicht überein.", "File content and file type do not match.", "Obsah souboru neodpovídá typu souboru.", "Le contenu du fichier ne correspond pas à son type.", "ファイルの内容と種類が一致しません。", "Il contenuto del file non corrisponde al tipo di file."],
+["Der Desktop-Schnappschuss ist zu groß (maximal 64 Millionen Pixel).", "The desktop snapshot is too large (maximum 64 million pixels).", "Snímek plochy je příliš velký (nejvýše 64 milionů pixelů).", "La capture du bureau est trop grande (64 millions de pixels maximum).", "デスクトップのスナップショットが大きすぎます（最大 6,400 万ピクセル）。", "L’istantanea del desktop è troppo grande (massimo 64 milioni di pixel)."],
+["Die Datei ist zu groß.", "The file is too large.", "Soubor je příliš velký.", "Le fichier est trop volumineux.", "ファイルが大きすぎます。", "Il file è troppo grande."],
+["Die integrierte PDF-Engine konnte nicht geladen werden.", "The built-in PDF engine could not be loaded.", "Vestavěný modul PDF se nepodařilo načíst.", "Le moteur PDF intégré n’a pas pu être chargé.", "内蔵の PDF エンジンを読み込めませんでした。", "Impossibile caricare il motore PDF integrato."],
+["Die lokale PDF-Schrift enthält nicht alle Zeichen der Zielsprache.", "The local PDF font does not contain all characters of the target language.", "Místní písmo PDF neobsahuje všechny znaky cílového jazyka.", "La police PDF locale ne contient pas tous les caractères de la langue cible.", "ローカルの PDF フォントに翻訳先言語のすべての文字が含まれていません。", "Il font PDF locale non contiene tutti i caratteri della lingua di destinazione."],
+["Diese Sprache wird von Write nicht unterstützt.", "Write does not support this language.", "Write tento jazyk nepodporuje.", "Write ne prend pas en charge cette langue.", "Write はこの言語に対応していません。", "Write non supporta questa lingua."],
+["Dieser Befehl ist in diesem Fenster nicht erlaubt.", "This command is not allowed in this window.", "Tento příkaz není v tomto okně povolen.", "Cette commande n’est pas autorisée dans cette fenêtre.", "このウィンドウではこのコマンドを使用できません。", "Questo comando non è consentito in questa finestra."],
+["Dokument ist nicht mehr aktuell.", "Document is no longer current.", "Dokument již není aktuální.", "Le document n’est plus à jour.", "ドキュメントはもう最新ではありません。", "Il documento non è più attuale."],
+["Dokument zu groß.", "Document too large.", "Dokument je příliš velký.", "Document trop volumineux.", "ドキュメントが大きすぎます。", "Documento troppo grande."],
+["Dokument überschreitet 300.000 Zeichen oder 10.000 Textbereiche.", "Document exceeds 300,000 characters or 10,000 text sections.", "Dokument překračuje 300 000 znaků nebo 10 000 textových oblastí.", "Le document dépasse 300 000 caractères ou 10 000 zones de texte.", "ドキュメントが 300,000 文字または 10,000 テキスト領域を超えています。", "Il documento supera 300.000 caratteri o 10.000 sezioni di testo."],
+["Dokumentverarbeitung überschreitet 128 MB.", "Document processing exceeds 128 MB.", "Zpracování dokumentu překračuje 128 MB.", "Le traitement du document dépasse 128 Mo.", "ドキュメントの処理が 128 MB を超えています。", "L’elaborazione del documento supera 128 MB."],
+["Dokumentübersetzung abgebrochen.", "Document translation cancelled.", "Překlad dokumentu byl zrušen.", "Traduction du document annulée.", "ドキュメントの翻訳をキャンセルしました。", "Traduzione del documento annullata."],
+["Ein PDF-Textobjekt überschreitet 5.000 Zeichen.", "A PDF text object exceeds 5,000 characters.", "Textový objekt PDF překračuje 5 000 znaků.", "Un objet texte PDF dépasse 5 000 caractères.", "PDF のテキストオブジェクトが 5,000 文字を超えています。", "Un oggetto di testo PDF supera 5.000 caratteri."],
+["Ein Textbereich überschreitet 5.000 Zeichen.", "A text section exceeds 5,000 characters.", "Textová oblast překračuje 5 000 znaků.", "Une zone de texte dépasse 5 000 caractères.", "テキスト領域が 5,000 文字を超えています。", "Una sezione di testo supera 5.000 caratteri."],
+["Eine Bilderkennung läuft bereits.", "Text recognition is already running.", "Rozpoznávání textu již probíhá.", "Une reconnaissance de texte est déjà en cours.", "文字認識はすでに実行中です。", "Il riconoscimento del testo è già in corso."],
+["Eine Dokumentübersetzung läuft bereits.", "A document translation is already running.", "Překlad dokumentu již probíhá.", "Une traduction de document est déjà en cours.", "ドキュメントの翻訳はすでに実行中です。", "Una traduzione di documento è già in corso."],
+["Eine PDF-Seite enthält nur ein Bild. Layout-OCR für gescannte PDFs wird noch nicht unterstützt.", "A PDF page contains only an image. Layout OCR for scanned PDFs is not supported yet.", "Stránka PDF obsahuje pouze obrázek. OCR s rozvržením pro naskenovaná PDF zatím není podporováno.", "Une page PDF ne contient qu’une image. L’OCR avec mise en page pour les PDF numérisés n’est pas encore pris en charge.", "PDF のページに画像しか含まれていません。スキャンした PDF のレイアウト OCR にはまだ対応していません。", "Una pagina PDF contiene solo un’immagine. L’OCR con layout per i PDF scansionati non è ancora supportato."],
+["Entpacktes Dokument überschreitet 128 MB.", "Unpacked document exceeds 128 MB.", "Rozbalený dokument překračuje 128 MB.", "Le document décompressé dépasse 128 Mo.", "展開したドキュメントが 128 MB を超えています。", "Il documento decompresso supera 128 MB."],
+["Hotkey-Fenster muss zwischen 300 und 400 ms liegen.", "The hotkey window must be between 300 and 400 ms.", "Okno klávesové zkratky musí být mezi 300 a 400 ms.", "La fenêtre du raccourci doit être comprise entre 300 et 400 ms.", "ホットキーの判定時間は 300〜400 ms にしてください。", "La finestra della scorciatoia deve essere tra 300 e 400 ms."],
+["JPEG-Bildgröße fehlt.", "JPEG image size missing.", "Chybí velikost obrázku JPEG.", "Taille de l’image JPEG manquante.", "JPEG 画像のサイズがありません。", "Dimensione dell’immagine JPEG mancante."],
+["KDE-Fensterposition nicht verfügbar.", "KDE window position unavailable.", "Poloha okna KDE není dostupná.", "Position de fenêtre KDE indisponible.", "KDE のウィンドウ位置を利用できません。", "Posizione della finestra KDE non disponibile."],
+["Kein übergeordnetes Verzeichnis", "No parent directory", "Chybí nadřazená složka", "Aucun dossier parent", "親フォルダーがありません", "Nessuna cartella superiore"],
+["Kein übersetzbarer Text im Dokument gefunden.", "No translatable text found in the document.", "V dokumentu nebyl nalezen žádný text k překladu.", "Aucun texte à traduire dans le document.", "ドキュメントに翻訳できるテキストが見つかりません。", "Nessun testo traducibile trovato nel documento."],
+["Leere PDF-Übersetzung.", "Empty PDF translation.", "Prázdný překlad PDF.", "Traduction PDF vide.", "PDF の翻訳が空です。", "Traduzione PDF vuota."],
+["Leere Übersetzung erhalten.", "Received an empty translation.", "Byl přijat prázdný překlad.", "Traduction vide reçue.", "空の翻訳を受信しました。", "Ricevuta una traduzione vuota."],
+["Lizenzen konnten nicht geladen werden.", "Licenses could not be loaded.", "Licence se nepodařilo načíst.", "Les licences n’ont pas pu être chargées.", "ライセンスを読み込めませんでした。", "Impossibile caricare le licenze."],
+["OCR-Ausgabe fehlt.", "OCR output missing.", "Chybí výstup OCR.", "Sortie OCR manquante.", "OCR の出力がありません。", "Output OCR mancante."],
+["OCR-Ausgabe überschreitet die Größenbegrenzung.", "OCR output exceeds the size limit.", "Výstup OCR překračuje limit velikosti.", "La sortie OCR dépasse la taille maximale.", "OCR の出力がサイズ上限を超えています。", "L’output OCR supera il limite di dimensione."],
+["OCR-Eingabe fehlt.", "OCR input missing.", "Chybí vstup OCR.", "Entrée OCR manquante.", "OCR の入力がありません。", "Input OCR mancante."],
+["OCR-Prozess konnte nicht gestartet werden. Bitte Tesseract installieren.", "The OCR process could not be started. Please install Tesseract.", "Proces OCR se nepodařilo spustit. Nainstalujte Tesseract.", "Le processus OCR n’a pas pu démarrer. Veuillez installer Tesseract.", "OCR プロセスを開始できませんでした。Tesseract をインストールしてください。", "Impossibile avviare il processo OCR. Installa Tesseract."],
+["PDF enthält keinen bearbeitbaren Text. Gescannte PDFs benötigen Layout-OCR und werden noch nicht unterstützt.", "The PDF contains no editable text. Scanned PDFs need layout OCR and are not supported yet.", "PDF neobsahuje žádný upravitelný text. Naskenovaná PDF vyžadují OCR s rozvržením a zatím nejsou podporována.", "Le PDF ne contient aucun texte modifiable. Les PDF numérisés nécessitent un OCR avec mise en page et ne sont pas encore pris en charge.", "PDF に編集可能なテキストがありません。スキャンした PDF にはレイアウト OCR が必要で、まだ対応していません。", "Il PDF non contiene testo modificabile. I PDF scansionati richiedono l’OCR con layout e non sono ancora supportati."],
+["PDF enthält verschachtelte Form-Objekte; verlustfreie Bearbeitung wird noch nicht unterstützt.", "The PDF contains nested form objects; lossless editing is not supported yet.", "PDF obsahuje vnořené objekty formulářů; bezeztrátové úpravy zatím nejsou podporovány.", "Le PDF contient des objets de formulaire imbriqués ; la modification sans perte n’est pas encore prise en charge.", "PDF に入れ子のフォームオブジェクトが含まれています。劣化のない編集にはまだ対応していません。", "Il PDF contiene oggetti modulo annidati; la modifica senza perdite non è ancora supportata."],
+["PDF enthält zu viele Textbereiche.", "The PDF contains too many text sections.", "PDF obsahuje příliš mnoho textových oblastí.", "Le PDF contient trop de zones de texte.", "PDF のテキスト領域が多すぎます。", "Il PDF contiene troppe sezioni di testo."],
+["PDF konnte nicht geöffnet werden (ggf. verschlüsselt).", "The PDF could not be opened (it may be encrypted).", "PDF se nepodařilo otevřít (může být zašifrované).", "Le PDF n’a pas pu être ouvert (il est peut-être chiffré).", "PDF を開けませんでした（暗号化されている可能性があります）。", "Impossibile aprire il PDF (potrebbe essere crittografato)."],
+["PDF-Ausgabe fehlt.", "PDF output missing.", "Chybí výstup PDF.", "Sortie PDF manquante.", "PDF の出力がありません。", "Output PDF mancante."],
+["PDF-Ausgabe zu groß.", "PDF output too large.", "Výstup PDF je příliš velký.", "Sortie PDF trop volumineuse.", "PDF の出力が大きすぎます。", "Output PDF troppo grande."],
+["PDF-Eingabe fehlt.", "PDF input missing.", "Chybí vstup PDF.", "Entrée PDF manquante.", "PDF の入力がありません。", "Input PDF mancante."],
+["PDF-Ersatzschrift fehlt", "PDF replacement font missing", "Chybí náhradní písmo PDF", "Police de remplacement PDF manquante", "PDF の代替フォントがありません", "Font sostitutivo PDF mancante"],
+["PDF-Prozess hat den Übersetzungsbroker nicht benutzt.", "The PDF process did not use the translation broker.", "Proces PDF nepoužil zprostředkovatele překladu.", "Le processus PDF n’a pas utilisé l’intermédiaire de traduction.", "PDF プロセスが翻訳ブローカーを使用しませんでした。", "Il processo PDF non ha usato l’intermediario di traduzione."],
+["PDF-Prozess wurde nicht beendet.", "The PDF process did not exit.", "Proces PDF nebyl ukončen.", "Le processus PDF ne s’est pas terminé.", "PDF プロセスが終了しませんでした。", "Il processo PDF non è terminato."],
+["PDF-Prozessantwort überschreitet die Größenbegrenzung.", "The PDF process response exceeds the size limit.", "Odpověď procesu PDF překračuje limit velikosti.", "La réponse du processus PDF dépasse la taille maximale.", "PDF プロセスの応答がサイズ上限を超えています。", "La risposta del processo PDF supera il limite di dimensione."],
+["PDF-Prozesscache fehlt.", "PDF process cache missing.", "Chybí mezipaměť procesu PDF.", "Cache du processus PDF manquant.", "PDF プロセスのキャッシュがありません。", "Cache del processo PDF mancante."],
+["PDF-Schrift ungültig.", "Invalid PDF font.", "Neplatné písmo PDF.", "Police PDF invalide.", "PDF のフォントが無効です。", "Font PDF non valido."],
+["PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar.", "PDF text is not available as an editable text object.", "Text PDF není dostupný jako upravitelný textový objekt.", "Le texte PDF n’est pas disponible en tant qu’objet texte modifiable.", "PDF のテキストが編集可能なテキストオブジェクトとして利用できません。", "Il testo PDF non è disponibile come oggetto di testo modificabile."],
+["PDF-Text zu groß.", "PDF text too large.", "Text PDF je příliš velký.", "Texte PDF trop volumineux.", "PDF のテキストが大きすぎます。", "Testo PDF troppo grande."],
+["Portal-App-ID konnte nicht registriert werden", "Portal app ID could not be registered", "ID aplikace portálu se nepodařilo zaregistrovat", "L’ID d’application du portail n’a pas pu être enregistré", "ポータルのアプリ ID を登録できませんでした", "Impossibile registrare l’ID app del portale"],
+["Run-Formatierung ist zu groß.", "Run formatting is too large.", "Formátování úseku je příliš velké.", "La mise en forme du segment est trop volumineuse.", "ランの書式が大きすぎます。", "La formattazione del segmento è troppo grande."],
+["Signierte Office-Dateien werden nicht verändert.", "Signed Office files are not modified.", "Podepsané soubory Office se neupravují.", "Les fichiers Office signés ne sont pas modifiés.", "署名済みの Office ファイルは変更しません。", "I file Office firmati non vengono modificati."],
+["Signierte PDFs werden nicht verändert.", "Signed PDFs are not modified.", "Podepsaná PDF se neupravují.", "Les PDF signés ne sont pas modifiés.", "署名済みの PDF は変更しません。", "I PDF firmati non vengono modificati."],
+["Speicherdialog konnte nicht geöffnet werden", "Save dialog could not be opened", "Dialog pro uložení se nepodařilo otevřít", "La boîte de dialogue d’enregistrement n’a pas pu s’ouvrir", "保存ダイアログを開けませんでした", "Impossibile aprire la finestra di salvataggio"],
+["Textmarkierung nicht verfügbar", "Text selection unavailable", "Výběr textu není dostupný", "Sélection de texte indisponible", "テキストの選択を利用できません", "Selezione del testo non disponibile"],
+["Ungültige Dateidaten.", "Invalid file data.", "Neplatná data souboru.", "Données de fichier invalides.", "ファイルデータが無効です。", "Dati del file non validi."],
+["Ungültige Dokumentanfrage.", "Invalid document request.", "Neplatný požadavek na dokument.", "Requête de document invalide.", "ドキュメントのリクエストが無効です。", "Richiesta di documento non valida."],
+["Ungültige PDF-Datei.", "Invalid PDF file.", "Neplatný soubor PDF.", "Fichier PDF invalide.", "PDF ファイルが無効です。", "File PDF non valido."],
+["Ungültige PDF-Prozessantwort.", "Invalid PDF process response.", "Neplatná odpověď procesu PDF.", "Réponse du processus PDF invalide.", "PDF プロセスの応答が無効です。", "Risposta del processo PDF non valida."],
+["Ungültige PDF-Übersetzung.", "Invalid PDF translation.", "Neplatný překlad PDF.", "Traduction PDF invalide.", "PDF の翻訳が無効です。", "Traduzione PDF non valida."],
+["Ungültige Screenshot-Datei.", "Invalid screenshot file.", "Neplatný soubor snímku obrazovky.", "Fichier de capture d’écran invalide.", "スクリーンショットファイルが無効です。", "File dello screenshot non valido."],
+["Ungültige Sprache.", "Invalid language.", "Neplatný jazyk.", "Langue invalide.", "言語が無効です。", "Lingua non valida."],
+["Ungültiger Dateiname.", "Invalid file name.", "Neplatný název souboru.", "Nom de fichier invalide.", "ファイル名が無効です。", "Nome file non valido."],
+["Ungültiger JPEG-Bildkopf.", "Invalid JPEG image header.", "Neplatná hlavička obrázku JPEG.", "En-tête d’image JPEG invalide.", "JPEG 画像のヘッダーが無効です。", "Intestazione dell’immagine JPEG non valida."],
+["Ungültiger PDF-Prozessaufruf.", "Invalid PDF process call.", "Neplatné volání procesu PDF.", "Appel du processus PDF invalide.", "PDF プロセスの呼び出しが無効です。", "Chiamata al processo PDF non valida."],
+["Ungültiger PDF-Prozesszustand.", "Invalid PDF process state.", "Neplatný stav procesu PDF.", "État du processus PDF invalide.", "PDF プロセスの状態が無効です。", "Stato del processo PDF non valido."],
+["Ungültiger PDF-Textbereich.", "Invalid PDF text section.", "Neplatná textová oblast PDF.", "Zone de texte PDF invalide.", "PDF のテキスト領域が無効です。", "Sezione di testo PDF non valida."],
+["Ungültiger PNG- oder JPEG-Bildkopf.", "Invalid PNG or JPEG image header.", "Neplatná hlavička obrázku PNG nebo JPEG.", "En-tête d’image PNG ou JPEG invalide.", "PNG または JPEG 画像のヘッダーが無効です。", "Intestazione dell’immagine PNG o JPEG non valida."],
+["Ungültiger PNG-Bildkopf.", "Invalid PNG image header.", "Neplatná hlavička obrázku PNG.", "En-tête d’image PNG invalide.", "PNG 画像のヘッダーが無効です。", "Intestazione dell’immagine PNG non valida."],
+["Ungültiger Speicherort.", "Invalid save location.", "Neplatné umístění pro uložení.", "Emplacement d’enregistrement invalide.", "保存場所が無効です。", "Posizione di salvataggio non valida."],
+["Ungültiger Textknoten.", "Invalid text node.", "Neplatný textový uzel.", "Nœud de texte invalide.", "テキストノードが無効です。", "Nodo di testo non valido."],
+["Ungültiger lokaler Speicherort.", "Invalid local save location.", "Neplatné místní umístění pro uložení.", "Emplacement local invalide.", "ローカルの保存場所が無効です。", "Posizione locale non valida."],
+["Ungültiges Ausgabedokument.", "Invalid output document.", "Neplatný výstupní dokument.", "Document de sortie invalide.", "出力ドキュメントが無効です。", "Documento di output non valido."],
+["Verlauf ist ungültig oder überschreitet die Größenlimits.", "History is invalid or exceeds the size limits.", "Historie je neplatná nebo překračuje limity velikosti.", "L’historique est invalide ou dépasse les limites de taille.", "履歴が無効か、サイズ上限を超えています。", "La cronologia non è valida o supera i limiti di dimensione."],
+["XML-Bestandteil ist zu groß.", "XML part is too large.", "Část XML je příliš velká.", "La partie XML est trop volumineuse.", "XML パーツが大きすぎます。", "La parte XML è troppo grande."],
+["XML-Dokumenttypen werden nicht unterstützt.", "XML document types are not supported.", "Typy dokumentů XML nejsou podporovány.", "Les types de document XML ne sont pas pris en charge.", "XML 文書型には対応していません。", "I tipi di documento XML non sono supportati."],
+["Zeitlimit für die Bilderkennung überschritten.", "Text recognition timed out.", "Vypršel časový limit rozpoznávání textu.", "Délai de la reconnaissance de texte dépassé.", "文字認識がタイムアウトしました。", "Tempo scaduto per il riconoscimento del testo."],
+["config.toml ist ungültig", "config.toml is invalid", "config.toml je neplatný", "config.toml est invalide", "config.toml が無効です", "config.toml non è valido"],
+["Übersetzung ist zu groß.", "Translation is too large.", "Překlad je příliš velký.", "La traduction est trop volumineuse.", "翻訳が大きすぎます。", "La traduzione è troppo grande."],
+["Übersetzungsspeicher ist zu groß.", "Translation memory is too large.", "Paměť překladů je příliš velká.", "La mémoire de traduction est trop volumineuse.", "翻訳メモリが大きすぎます。", "La memoria di traduzione è troppo grande."],
+["Übersetzungsspeicher überschreitet 16 MB.", "Translation memory exceeds 16 MB.", "Paměť překladů překračuje 16 MB.", "La mémoire de traduction dépasse 16 Mo.", "翻訳メモリが 16 MB を超えています。", "La memoria di traduzione supera 16 MB."],
+);
 const columns={de:0,en:1,cs:2,fr:3,ja:4,it:5};
 const dictionary=new Map(messages.map(row=>[row[0],row]));
 let language='de';
@@ -392,13 +485,25 @@ export function t(source,params={}) {
   const row=dictionary.get(source);let text=row?row[columns[language]]:source;
   return String(text).replace(/\{(\w+)\}/g,(m,key)=>params[key]===undefined?m:String(params[key]));
 }
+// Backend errors arrive in English (or German from older builds); show them in the UI language.
+const byEnglish=new Map(messages.map(row=>[row[1],row]));
+const patterns=messages.filter(row=>/\{\w+\}/.test(row[0])).flatMap(row=>[0,1].map(column=>{
+  const names=[];const source=row[column].replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{(\w+)\}/g,(m,name)=>{names.push(name);return '(.+?)';});
+  return {pattern:new RegExp(`^${source}$`,'s'),names,key:row[0]};
+}));
+function lookup(text){
+  const row=dictionary.get(text)||byEnglish.get(text);if(row)return row[columns[language]];
+  for(const {pattern,names,key} of patterns){const match=text.match(pattern);if(match)return t(key,Object.fromEntries(names.map((name,i)=>[name,match[i+1]])));}
+  return null;
+}
 export function localizedError(value){
   const text=String(value);
-  const missingVoice=text.match(/^Keine männliche Edge-Stimme für (.+) verfügbar\.$/);if(missingVoice)return t('Keine männliche Edge-Stimme für {locale} verfügbar.',{locale:missingVoice[1]});
   const http=text.match(/^(HTTP \d+: )(.*)$/s);if(http)return http[1]+localizedError(http[2]);
-  const cooldown=text.match(/^Bitte noch (\d+) Sekunden warten\.$/);if(cooldown)return t('Bitte noch {seconds} Sekunden warten.',{seconds:cooldown[1]});
-  const separator=text.indexOf(': ');if(separator>0&&dictionary.has(text.slice(0,separator)))return t(text.slice(0,separator))+text.slice(separator).replace('Zwischenablage im Fenster einfügen.',t('Zwischenablage im Fenster einfügen.'));
-  return t(text);
+  const direct=lookup(text);if(direct!==null)return direct;
+  // "Prefix: detail" – translate a known prefix and a known closing sentence, keep the detail.
+  const separator=text.indexOf(': ');const head=separator>0?lookup(text.slice(0,separator)):null;
+  if(head!==null){let rest=text.slice(separator);for(const tail of ['Zwischenablage im Fenster einfügen.','Paste the clipboard into the window.'])if(rest.endsWith(tail))rest=rest.slice(0,-tail.length)+t('Zwischenablage im Fenster einfügen.');return head+rest;}
+  return text;
 }
 const records=[];
 export function captureStaticText(){

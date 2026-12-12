@@ -24,10 +24,10 @@ impl Budget {
             .0
             .get()
             .checked_add(bytes)
-            .ok_or_else(|| anyhow::anyhow!("Dokument zu groß."))?;
+            .ok_or_else(|| anyhow::anyhow!("Document too large."))?;
         ensure!(
             next <= MAX_EXPANDED as usize,
-            "Dokumentverarbeitung überschreitet 128 MB."
+            "Document processing exceeds 128 MB."
         );
         self.0.set(next);
         Ok(())
@@ -43,7 +43,7 @@ impl Write for LimitedOutput {
             .inner
             .position()
             .checked_add(bytes.len() as u64)
-            .ok_or_else(|| std::io::Error::other("Ausgabe zu groß."))?;
+            .ok_or_else(|| std::io::Error::other("Output too large."))?;
         let growth = end.saturating_sub(self.inner.get_ref().len() as u64);
         self.budget
             .charge(usize::try_from(growth).map_err(std::io::Error::other)?)
@@ -80,7 +80,7 @@ pub fn translate_cancellable(
     match extension {
         "pdf" => pdf_worker::translate(bytes, translator, check),
         "docx" | "pptx" => office(bytes, extension, &mut translator, check),
-        _ => bail!("Bitte PDF, DOCX oder PPTX auswählen."),
+        _ => bail!("Choose a PDF, DOCX or PPTX file."),
     }
 }
 
@@ -104,7 +104,7 @@ fn office(
     };
     ensure!(
         archive.index_for_name(required).is_some(),
-        "Dateiinhalt und Dateityp stimmen nicht überein."
+        "File content and file type do not match."
     );
     office_security::validate(&mut archive, ext, check)?;
     let mut output = zip::ZipWriter::new(LimitedOutput {
@@ -119,14 +119,14 @@ fn office(
         let mut part = archive.by_index(i)?;
         ensure!(
             !part.name()?.starts_with("_xmlsignatures/"),
-            "Signierte Office-Dateien werden nicht verändert."
+            "Signed Office files are not modified."
         );
         expanded = expanded
             .checked_add(part.size())
-            .ok_or_else(|| anyhow::anyhow!("Dokument zu groß."))?;
+            .ok_or_else(|| anyhow::anyhow!("Document too large."))?;
         ensure!(
             expanded <= MAX_EXPANDED,
-            "Entpacktes Dokument überschreitet 128 MB."
+            "Unpacked document exceeds 128 MB."
         );
         let name = part.name()?.into_owned();
         let editable = if ext == "docx" {
@@ -140,10 +140,7 @@ fn office(
                 || name.starts_with("ppt/charts/chart")
         } && name.ends_with(".xml");
         if editable {
-            ensure!(
-                part.size() <= 16 * 1024 * 1024,
-                "XML-Bestandteil ist zu groß."
-            );
+            ensure!(part.size() <= 16 * 1024 * 1024, "XML part is too large.");
             let mut data = Vec::new();
             let mut chunk = [0u8; 16 * 1024];
             loop {
@@ -152,10 +149,7 @@ fn office(
                 if n == 0 {
                     break;
                 }
-                ensure!(
-                    data.len() + n <= 16 * 1024 * 1024,
-                    "XML-Bestandteil ist zu groß."
-                );
+                ensure!(data.len() + n <= 16 * 1024 * 1024, "XML part is too large.");
                 budget.charge(n)?;
                 data.extend_from_slice(&chunk[..n]);
             }
@@ -171,7 +165,7 @@ fn office(
             output.raw_copy_file(part)?;
         }
     }
-    ensure!(count > 0, "Kein übersetzbarer Text im Dokument gefunden.");
+    ensure!(count > 0, "No translatable text found in the document.");
     check()?;
     Ok(output.finish()?.inner.into_inner())
 }
@@ -258,7 +252,7 @@ fn xml_limited(
             Event::End(_) => {
                 depth = depth.saturating_sub(1);
             }
-            Event::DocType(_) => bail!("XML-Dokumenttypen werden nicht unterstützt."),
+            Event::DocType(_) => bail!("XML document types are not supported."),
             Event::Eof => break,
             _ => {}
         }
@@ -288,7 +282,7 @@ fn xml_limited(
                             let value = &input[start..reader.buffer_position() as usize];
                             ensure!(
                                 value.len() <= MAX_STYLE_BYTES,
-                                "Run-Formatierung ist zu groß."
+                                "Run formatting is too large."
                             );
                             let next = styles.len() + 1;
                             *style = *styles.entry(value).or_insert(next);
@@ -307,7 +301,7 @@ fn xml_limited(
                         let content_start = reader.buffer_position() as usize;
                         let content = reader.read_to_end(e.name())?;
                         let end = content.end as usize;
-                        ensure!(end >= content_start, "Ungültiger Textknoten.");
+                        ensure!(end >= content_start, "Invalid text node.");
                         if field_depth == 0 {
                             let style = run_styles.last().copied().unwrap_or_default();
                             if !spans.is_empty() && style != pending_style {
@@ -334,7 +328,7 @@ fn xml_limited(
                             let value = &input[start..reader.buffer_position() as usize];
                             ensure!(
                                 value.len() <= MAX_STYLE_BYTES,
-                                "Run-Formatierung ist zu groß."
+                                "Run formatting is too large."
                             );
                             let next = styles.len() + 1;
                             *style = *styles.entry(value).or_insert(next);
@@ -356,7 +350,7 @@ fn xml_limited(
                     run_styles.pop();
                 }
             }
-            Event::DocType(_) => bail!("XML-Dokumenttypen werden nicht unterstützt."),
+            Event::DocType(_) => bail!("XML document types are not supported."),
             Event::Eof => break,
             _ => {}
         }
@@ -368,7 +362,7 @@ fn xml_limited(
         .len()
         .checked_sub(removed)
         .and_then(|v| v.checked_add(added))
-        .ok_or_else(|| anyhow::anyhow!("Ausgabe zu groß."))?;
+        .ok_or_else(|| anyhow::anyhow!("Output too large."))?;
     budget.charge(length)?;
     let mut output = Vec::with_capacity(length);
     let mut cursor = 0;
@@ -406,17 +400,20 @@ fn flush(
     if trimmed.chars().any(char::is_alphabetic) {
         ensure!(
             trimmed.chars().count() <= 5000,
-            "Ein Textbereich überschreitet 5.000 Zeichen."
+            "A text section exceeds 5,000 characters."
         );
         check()?;
         let translated = translator(trimmed)?;
         check()?;
         ensure!(
             translated.len() <= MAX_TRANSLATION_BYTES,
-            "Übersetzung ist zu groß."
+            "Translation is too large."
         );
         budget.charge(translated.len().saturating_mul(3))?;
-        ensure!(!translated.trim().is_empty(), "Leere Übersetzung erhalten.");
+        ensure!(
+            !translated.trim().is_empty(),
+            "Received an empty translation."
+        );
         // Service-added newlines must never replace structural Word breaks/tabs.
         let translated = translated.trim().replace(['\r', '\n', '\t'], " ");
         let leading = &original[..original.len() - original.trim_start().len()];
@@ -449,7 +446,7 @@ fn preserve_space_tag(source: &str) -> Result<String> {
     };
     let mut reader = Reader::from_str(source);
     let Event::Start(original) = reader.read_event()? else {
-        bail!("Ungültiger Textknoten.")
+        bail!("Invalid text node.")
     };
     let mut tag = BytesStart::new(original.name().as_ref().to_owned());
     for attr in original.attributes() {

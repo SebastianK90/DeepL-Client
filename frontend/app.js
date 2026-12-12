@@ -26,10 +26,10 @@ let entries = [], view = 'translate', selectionSide = 'source', result = null, l
 let saveQueue = Promise.resolve();
 let lastSpeechVoice=null;
 let shareSupported=true;
-const shareController=createShareController({invoke,t,notify,isOverlay,getText:()=>result?.text});
+const shareController=createShareController({invoke,t,localizeError:localizedError,notify,isOverlay,getText:()=>result?.text});
 let capturingScreen=false;
 const speech=createSpeechController({invoke,enabled:native&&!isOverlay,t,changed:refreshSpeechButtons,failed:notify,voice:info=>{lastSpeechVoice=info;refreshSpeechStatus();}});
-const wordLookup=createWordLookup({invoke,t,error:notify,changed:value=>showResult(value),speak:(id,text,language)=>speech.speak(id,text,language),speechState:()=>speech.state(),stopSpeech:()=>speech.stop(),context:()=>({enabled:!isOverlay&&view==='translate'&&Boolean(result),source_enabled:!isOverlay&&mainMode==='translate'&&view==='translate',source_text:$('source-text').value,target_text:result?.text||'',source_language:mainMode==='write'?config.write_language:config.source==='AUTO'?(lastDetected||''):config.source,target_language:mainMode==='write'?config.write_language:config.target,mode:mainMode,style:effectiveStyle(),ui_language:config.ui_language})});
+const wordLookup=createWordLookup({invoke,t,localizeError:localizedError,error:notify,changed:value=>showResult(value),speak:(id,text,language)=>speech.speak(id,text,language),speechState:()=>speech.state(),stopSpeech:()=>speech.stop(),context:()=>({enabled:!isOverlay&&view==='translate'&&Boolean(result),source_enabled:!isOverlay&&mainMode==='translate'&&view==='translate',source_text:$('source-text').value,target_text:result?.text||'',source_language:mainMode==='write'?config.write_language:config.source==='AUTO'?(lastDetected||''):config.source,target_language:mainMode==='write'?config.write_language:config.target,mode:mainMode,style:effectiveStyle(),ui_language:config.ui_language})});
 let wordLookupLocale=null;
 const mediaController=createMedia({invoke,t,notify,onView:setView,isNative:native,isOverlay,config:()=>({...config,sourceLabel:nameOf(config.source),targetLabel:nameOf(config.target)}),capture:()=>$('capture-screen').click(),onText:async text=>{const switching=selectMode('translate',true,false),token=generation;await switching;if(token!==generation)return;$('source-text').value=text;invalidate();scheduleMain(true);}});
 const headerController=createHeader({invoke,notify,isOverlay});

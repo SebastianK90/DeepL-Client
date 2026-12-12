@@ -16,7 +16,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
     if(name==='remember_mode'){config.last_mode=args.mode;window.listeners['settings-changed']?.({payload:config});}
     if(name==='translate')return{text:'Guten Tag.',detected_source:window.detectedLanguage||'EN'};
     if(name==='write')return{text:'Ein guter Text.',detected_source:'DE'};
-    if(name==='synthesize_speech'){await new Promise(r=>setTimeout(r,window.speechDelay||40));if(window.failSpeech)throw 'Edge-Sprachausgabe ist derzeit nicht erreichbar.';const french=args.language==='FR';return{audio_base64:'SUQz',voice:french?'fr-FR-RemyMultilingualNeural':args.language==='EN-US'?'en-US-BrianNeural':'de-DE-ConradNeural',preferred_voice:french?'fr-FR-Remy:DragonHDLatestNeural':'de-DE-ConradNeural',locale:french?'fr-FR':'de-DE',fallback:french};}
+    if(name==='synthesize_speech'){await new Promise(r=>setTimeout(r,window.speechDelay||40));if(window.failSpeech)throw 'Edge speech is currently unavailable.';const french=args.language==='FR';return{audio_base64:'SUQz',voice:french?'fr-FR-RemyMultilingualNeural':args.language==='EN-US'?'en-US-BrianNeural':'de-DE-ConradNeural',preferred_voice:french?'fr-FR-Remy:DragonHDLatestNeural':'de-DE-ConradNeural',locale:french?'fr-FR':'de-DE',fallback:french};}
     return null;
    }}};
   });

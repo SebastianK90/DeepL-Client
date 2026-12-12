@@ -28,7 +28,7 @@ fn validate(text: &str) -> Result<()> {
     );
     ensure!(
         text.chars().count() <= 100_000,
-        "Der Text ist zu lang zum Teilen."
+        "The text is too long to share."
     );
     Ok(())
 }
@@ -81,7 +81,7 @@ pub async fn share_text(
     text: String,
 ) -> Result<ShareOutcome, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     validate(&text).map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || {
@@ -91,12 +91,12 @@ pub async fn share_text(
         if open_external(&draft.url).is_err() {
             if !draft.desktop {
                 return Err(
-                    "Ziel-App konnte nicht geöffnet werden. Der Text wurde kopiert.".to_string(),
+                    "The destination app could not be opened. The text was copied.".to_string(),
                 );
             }
             draft = plan(target, &text, false);
             open_external(&draft.url).map_err(|_| {
-                "Ziel-App konnte nicht geöffnet werden. Der Text wurde kopiert.".to_string()
+                "The destination app could not be opened. The text was copied.".to_string()
             })?;
         }
         Ok(ShareOutcome {
@@ -106,7 +106,7 @@ pub async fn share_text(
         })
     })
     .await
-    .map_err(|_| "Ziel-App konnte nicht geöffnet werden. Der Text wurde kopiert.".to_string())?
+    .map_err(|_| "The destination app could not be opened. The text was copied.".to_string())?
 }
 #[cfg(target_os = "windows")]
 fn desktop_available(target: ShareTarget) -> bool {

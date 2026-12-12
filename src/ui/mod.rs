@@ -87,7 +87,7 @@ struct Bootstrap {
 fn lock<'a, T>(mutex: &'a Mutex<T>) -> Result<std::sync::MutexGuard<'a, T>, String> {
     mutex
         .lock()
-        .map_err(|_| "Interner Zustand nicht verfügbar. Anwendung neu starten.".into())
+        .map_err(|_| "Internal state unavailable. Restart the app.".into())
 }
 
 #[tauri::command]
@@ -165,7 +165,7 @@ async fn process_text(
         .busy
         .acquire()
         .await
-        .map_err(|_| "Eine Textverarbeitung läuft bereits.".to_string())?;
+        .map_err(|_| "Text processing is already in progress.".to_string())?;
     remember_mode(app.clone(), state.clone(), mode)?;
     let config = lock(&state.config)?.clone();
     request.validate_for(config.provider)?;
@@ -190,7 +190,7 @@ async fn process_text(
         if !history::push(&mut next, request, result.clone(), mode) {
             let _ = app.emit(
                 "notice",
-                "Übersetzung erfolgreich, Ergebnis ist zu groß für den Verlauf.",
+                "Translation succeeded, but the result is too large for history.",
             );
             return Ok(result);
         }
@@ -201,10 +201,7 @@ async fn process_text(
                 let _ = app.emit("history-changed", ());
             }
             Err(_) => {
-                let _ = app.emit(
-                    "notice",
-                    "Übersetzung erfolgreich, Verlauf konnte nicht gespeichert werden.",
-                );
+                let _ = app.emit("notice", "Text processed, but history could not be saved.");
             }
         }
     }
@@ -321,7 +318,7 @@ async fn start_quick_resize(
     edge: Option<crate::core::window_size::ResizeEdge>,
 ) -> Result<(), String> {
     if window.label() != "quick" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     language_popup::close(window.app_handle(), false);
     let edge = edge.unwrap_or_default();
@@ -357,7 +354,7 @@ async fn start_quick_drag(
     grab_y: f64,
 ) -> Result<(), String> {
     if window.label() != "quick" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     language_popup::close(window.app_handle(), false);
     #[cfg(target_os = "windows")]
@@ -371,7 +368,7 @@ async fn start_quick_drag(
             || grab_x > f64::from(size.width) / scale
             || grab_y > 100.0
         {
-            return Err("Ungültiger Ziehbereich.".into());
+            return Err("Invalid drag area.".into());
         }
         let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
         if state.quick_dragging.swap(true, Ordering::SeqCst) {
@@ -397,7 +394,7 @@ async fn start_quick_drag(
             {
                 let mut point = POINT { x: 0, y: 0 };
                 if GetCursorPos(&mut point) == 0 {
-                    return Err("Fenster konnte nicht verschoben werden.".into());
+                    return Err("The window could not be moved.".into());
                 }
                 if SetWindowPos(
                     hwnd as _,
@@ -409,7 +406,7 @@ async fn start_quick_drag(
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                 ) == 0
                 {
-                    return Err("Fenster konnte nicht verschoben werden.".into());
+                    return Err("The window could not be moved.".into());
                 }
                 std::thread::sleep(std::time::Duration::from_millis(8));
             }
@@ -442,7 +439,7 @@ async fn replace_selection(
     let _permit = state
         .replacement_busy
         .try_acquire()
-        .map_err(|_| "Ersetzen läuft bereits.")?;
+        .map_err(|_| "Replacement is already in progress.")?;
     let (original, text) = {
         let quick = lock(&state.quick_session)?;
         (
@@ -453,7 +450,7 @@ async fn replace_selection(
         )
     };
     let target = lock(&state.replacement_target)?
-        .ok_or("Ersetzen ist auf diesem Desktop nicht verfügbar. Bitte Kopieren verwenden.")?;
+        .ok_or("Replace is unavailable on this desktop. Please use Copy.")?;
     language_popup::close(&app, false);
     if let Some(window) = app.get_webview_window("quick") {
         window.hide().map_err(|e| e.to_string())?;
@@ -488,7 +485,7 @@ async fn replace_selection(
 async fn save_api_key(key: String) -> Result<(), String> {
     let key = key.trim().to_string();
     if key.is_empty() {
-        return Err("Bitte einen API-Key eingeben.".into());
+        return Err("Please enter an API key.".into());
     }
     tokio::task::spawn_blocking(move || {
         key_entry()
@@ -524,7 +521,7 @@ fn toggle_favorite(
     let item = next
         .iter_mut()
         .find(|e| e.id == id)
-        .ok_or("Verlaufseintrag nicht gefunden")?;
+        .ok_or("History entry not found")?;
     item.favorite = !item.favorite;
     history::save(&state.storage, &next).map_err(|e| e.to_string())?;
     *entries = next;
@@ -550,7 +547,7 @@ fn delete_history_entry(
     id: uuid::Uuid,
 ) -> Result<(), String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     if !state.history_writable {
         return Err(history::READ_ONLY_NOTICE.into());
@@ -558,7 +555,7 @@ fn delete_history_entry(
     let mut entries = lock(&state.history)?;
     let mut next = entries.clone();
     if !history::remove(&mut next, id) {
-        return Err("Verlaufseintrag nicht gefunden".into());
+        return Err("History entry not found".into());
     }
     history::save(&state.storage, &next).map_err(|e| e.to_string())?;
     *entries = next;
@@ -660,7 +657,10 @@ fn quick_from_reader(app: tauri::AppHandle, read: fn() -> anyhow::Result<String>
                         .lock()
                         .is_ok_and(|c| c.quick_position_policy == QuickPositionPolicy::MouseCursor)
                 {
-                    let _ = app.emit("notice", "Die KDE-Mausposition ist nicht verfügbar. Quick Assist wird mittig geöffnet.");
+                    let _ = app.emit(
+                        "notice",
+                        "The KDE pointer position is unavailable. Quick Assist will open centered.",
+                    );
                 }
                 if let Ok(mut cursor) = state.quick_cursor.lock()
                     && current()
@@ -844,10 +844,7 @@ fn save_quick_position(app: tauri::AppHandle, position: tauri::PhysicalPosition<
             if state.storage.save_config(&next).is_ok() {
                 *config = next;
             } else {
-                let _ = app.emit(
-                    "notice",
-                    "Die Fensterposition konnte nicht gespeichert werden.",
-                );
+                let _ = app.emit("notice", "The window position could not be saved.");
             }
         }
     });
@@ -906,10 +903,7 @@ fn save_window_size(window: &tauri::Window) {
             drop(config);
             let _ = app.emit("settings-changed", next);
         } else {
-            let _ = app.emit(
-                "notice",
-                "Die Fenstergröße konnte nicht gespeichert werden.",
-            );
+            let _ = app.emit("notice", "The window size could not be saved.");
         }
     });
 }
@@ -1050,7 +1044,7 @@ pub fn run() -> Result<()> {
         ),
         storage,
         busy: tokio::sync::Semaphore::new(1),
-        hotkey_status: Mutex::new("Hotkey wird initialisiert …".into()),
+        hotkey_status: Mutex::new("Initializing shortcut …".into()),
         quick_text: Mutex::new(String::new()),
         quick_session: Mutex::new(QuickSession::default()),
         replacement_target: Mutex::new(None),
@@ -1121,7 +1115,7 @@ pub fn run() -> Result<()> {
                 {
                     invoke
                         .resolver
-                        .reject("Dieser Befehl ist in diesem Fenster nicht erlaubt.");
+                        .reject("This command is not allowed in this window.");
                     return true;
                 }
                 handlers(invoke)

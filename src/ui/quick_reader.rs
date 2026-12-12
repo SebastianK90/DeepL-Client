@@ -12,7 +12,7 @@ pub(super) async fn read(
     if retry {
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     }
-    let mut text = Err(anyhow::anyhow!("Zwischenablage nicht verfügbar"));
+    let mut text = Err(anyhow::anyhow!("Clipboard unavailable"));
     for _ in 0..if retry { 4 } else { 1 } {
         if !current() {
             return Ok(None);

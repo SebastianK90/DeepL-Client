@@ -65,7 +65,7 @@ pub(super) fn plan_page(
     let text = page.text()?;
     let all = text.chars();
     *work = work.saturating_add(all.len());
-    ensure!(*work <= 20_000_000, "Dokument zu groß.");
+    ensure!(*work <= 20_000_000, "Document too large.");
     let mut owners: HashMap<[u32; 6], Option<usize>> = HashMap::new();
     for (index, object) in page.objects().iter().enumerate() {
         if let Some(object) = object.as_text_object() {
@@ -148,7 +148,7 @@ pub(super) fn plan_page(
         } else {
             // Overlapping objects may share a matrix; use exact ownership there.
             *work = work.saturating_add(all.len());
-            ensure!(*work <= 20_000_000, "Dokument zu groß.");
+            ensure!(*work <= 20_000_000, "Document too large.");
             spans(object, &text)?
         };
         result.push(Unit { members, spans });
@@ -163,23 +163,20 @@ fn build_spans<'a>(
     let matrix = object.matrix()?;
     ensure!(
         matrix.determinant().is_finite() && matrix.determinant().abs() > 0.000001,
-        "PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar."
+        "PDF text is not available as an editable text object."
     );
     let inverse = matrix.invert();
     let size = object.unscaled_font_size().value.abs().max(1.);
     let mut result: Vec<Span> = Vec::new();
     let mut whitespace = String::new();
     for (n, character) in chars.enumerate() {
-        ensure!(
-            n < 10_000,
-            "Ein PDF-Textobjekt überschreitet 5.000 Zeichen."
-        );
+        ensure!(n < 10_000, "A PDF text object exceeds 5,000 characters.");
         let character = character?;
         if character.is_generated()? {
             continue;
         }
         let Some(c) = character.unicode_char() else {
-            anyhow::bail!("PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar.");
+            anyhow::bail!("PDF text is not available as an editable text object.");
         };
         if c.is_whitespace() {
             whitespace.push(c);
@@ -187,14 +184,14 @@ fn build_spans<'a>(
         }
         ensure!(
             !c.is_control(),
-            "PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar."
+            "PDF text is not available as an editable text object."
         );
         let (x, y) = inverse.apply_to_points(character.origin_x()?, character.origin_y()?);
         let bounds = character.loose_bounds()?.transform(inverse);
         let (x, y, right) = (x.value, y.value, bounds.right().value);
         ensure!(
             [x, y, right].iter().all(|v| v.is_finite()),
-            "Ungültige PDF-Datei."
+            "Invalid PDF file."
         );
         let separate = result.last().is_none_or(|last| {
             (y - last.y).abs() > size * 0.4 || x - (last.x + last.width) > size * 0.9
@@ -228,7 +225,7 @@ fn build_spans<'a>(
     }
     ensure!(
         !result.is_empty(),
-        "PDF-Text ist nicht als bearbeitbares Textobjekt verfügbar."
+        "PDF text is not available as an editable text object."
     );
     Ok(result)
 }

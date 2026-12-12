@@ -40,7 +40,7 @@ fn prepare_origin(file: &tempfile::NamedTempFile) -> io::Result<()> {
     } == 0
     {
         return Err(io::Error::other(format!(
-            "Windows-Herkunftsschutz konnte nicht geprüft werden: {}",
+            "Windows origin protection could not be checked: {}",
             io::Error::last_os_error()
         )));
     }
@@ -60,9 +60,7 @@ fn prepare_origin(file: &tempfile::NamedTempFile) -> io::Result<()> {
     stream.sync_all().map_err(origin_error)?;
     drop(stream);
     if std::fs::read(path).map_err(origin_error)? != b"[ZoneTransfer]\r\nZoneId=3\r\n" {
-        return Err(io::Error::other(
-            "Windows-Herkunftsschutz wurde nicht gespeichert.",
-        ));
+        return Err(io::Error::other("Windows origin protection was not saved."));
     }
     Ok(())
 }
@@ -70,7 +68,7 @@ fn prepare_origin(file: &tempfile::NamedTempFile) -> io::Result<()> {
 #[cfg(windows)]
 fn origin_error(error: io::Error) -> io::Error {
     io::Error::other(format!(
-        "Windows-Herkunftsschutz konnte nicht gespeichert werden: {error}"
+        "Windows origin protection could not be saved: {error}"
     ))
 }
 
@@ -80,7 +78,7 @@ fn require_named_streams(flags: u32) -> io::Result<()> {
     if flags & FILE_NAMED_STREAMS == 0 {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "Dieser Speicherort unterstützt den Windows-Herkunftsschutz nicht. Bitte ein NTFS-Laufwerk verwenden.",
+            "This location does not support Windows origin protection. Use an NTFS drive.",
         ));
     }
     Ok(())
@@ -94,7 +92,7 @@ fn save_prepared(
     use std::io::Write;
     let parent = destination
         .parent()
-        .ok_or_else(|| io::Error::other("Ungültiger Speicherort."))?;
+        .ok_or_else(|| io::Error::other("Invalid save location."))?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
     file.write_all(bytes)?;
     prepare(&file)?;

@@ -43,7 +43,7 @@ impl Jobs {
     fn reserve(&self, id: String) -> Result<Reservation, String> {
         let mut active = lock(&self.active)?;
         if active.is_some() {
-            return Err("Eine Dokumentübersetzung läuft bereits.".into());
+            return Err("A document translation is already running.".into());
         }
         let cancel = Arc::new(AtomicBool::new(false));
         *active = Some((id, cancel.clone()));
@@ -74,8 +74,8 @@ async fn provider_with_limits<T>(
     deadline: Option<tokio::time::Instant>,
 ) -> anyhow::Result<T> {
     tokio::select! { biased;
-        _ = async { if let Some(deadline) = deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => Err(anyhow::anyhow!("Zeitlimit für die PDF-Verarbeitung überschritten.")),
-        _ = async { while !cancel.load(Ordering::Acquire) { tokio::time::sleep(std::time::Duration::from_millis(50)).await } } => Err(anyhow::anyhow!("Dokumentübersetzung abgebrochen.")),
+        _ = async { if let Some(deadline) = deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => Err(anyhow::anyhow!("PDF processing timed out.")),
+        _ = async { while !cancel.load(Ordering::Acquire) { tokio::time::sleep(std::time::Duration::from_millis(50)).await } } => Err(anyhow::anyhow!("Document translation cancelled.")),
         result = future => result,
     }
 }
@@ -87,7 +87,7 @@ pub fn cancel_document(
     id: String,
 ) -> Result<(), String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     if let Some((active, cancel)) = &*lock(&jobs.active)?
         && *active == id
@@ -108,7 +108,7 @@ pub async fn translate_document(
     target: String,
 ) -> Result<Completed, String> {
     if window.label() != "main" || id.len() > 100 || id.is_empty() {
-        return Err("Ungültige Dokumentanfrage.".into());
+        return Err("Invalid document request.".into());
     }
     let request = TranslationRequest {
         text: "validate".into(),
@@ -123,7 +123,7 @@ pub async fn translate_document(
     let name = PathBuf::from(&name)
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("Ungültiger Dateiname.")?
+        .ok_or("Invalid file name.")?
         .to_owned();
     let extension = PathBuf::from(&name)
         .extension()
@@ -131,16 +131,16 @@ pub async fn translate_document(
         .unwrap_or("")
         .to_ascii_lowercase();
     if !["pdf", "docx", "pptx"].contains(&extension.as_str()) {
-        return Err("Bitte PDF, DOCX oder PPTX auswählen.".into());
+        return Err("Choose a PDF, DOCX or PPTX file.".into());
     }
     let jobs = app.state::<Jobs>();
     let reservation = jobs.reserve(id.clone())?;
     let cancel = reservation.cancel.clone();
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
-        .map_err(|_| "Ungültige Dateidaten.")?;
+        .map_err(|_| "Invalid file data.")?;
     if cancel.load(Ordering::Acquire) {
-        return Err("Dokumentübersetzung abgebrochen.".into());
+        return Err("Document translation cancelled.".into());
     }
     *lock(&jobs.output)? = None;
     let runtime = tokio::runtime::Handle::current();
@@ -179,12 +179,12 @@ pub async fn translate_document(
             |text| {
                 anyhow::ensure!(
                     !cancel.load(Ordering::Acquire),
-                    "Dokumentübersetzung abgebrochen."
+                    "Document translation cancelled."
                 );
                 characters += text.chars().count();
                 anyhow::ensure!(
                     characters <= 300_000 && completed < 10_000,
-                    "Dokument überschreitet 300.000 Zeichen oder 10.000 Textbereiche."
+                    "Document exceeds 300,000 characters or 10,000 text sections."
                 );
                 let translated = if let Some(value) = cache.get(text) {
                     String::clone(value)
@@ -206,13 +206,13 @@ pub async fn translate_document(
                         &cancel,
                         deadline,
                     ))?;
-                    anyhow::ensure!(result.len() <= 20_000, "Übersetzung ist zu groß.");
+                    anyhow::ensure!(result.len() <= 20_000, "Translation is too large.");
                     cache_bytes = cache_bytes
                         .checked_add(text.len() + result.len())
-                        .ok_or_else(|| anyhow::anyhow!("Übersetzungsspeicher ist zu groß."))?;
+                        .ok_or_else(|| anyhow::anyhow!("Translation memory is too large."))?;
                     anyhow::ensure!(
                         cache_bytes <= 16 * 1024 * 1024,
-                        "Übersetzungsspeicher überschreitet 16 MB."
+                        "Translation memory exceeds 16 MB."
                     );
                     cache.insert(text.to_owned(), result.clone());
                     result
@@ -232,18 +232,18 @@ pub async fn translate_document(
             &mut || {
                 anyhow::ensure!(
                     !cancel.load(Ordering::Acquire),
-                    "Dokumentübersetzung abgebrochen."
+                    "Document translation cancelled."
                 );
                 Ok(())
             },
         )?;
         anyhow::ensure!(
             !cancel.load(Ordering::Acquire),
-            "Dokumentübersetzung abgebrochen."
+            "Document translation cancelled."
         );
         anyhow::ensure!(
             output.len() <= 128 * 1024 * 1024,
-            "Ausgabedokument ist zu groß."
+            "Output document is too large."
         );
         let bytes = output.len();
         *lock(&worker_app.state::<Jobs>().output).map_err(anyhow::Error::msg)? =
@@ -267,14 +267,14 @@ pub async fn save_document(
     id: String,
 ) -> Result<bool, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     let (name, bytes) = {
         let jobs = app.state::<Jobs>();
         let output = lock(&jobs.output)?;
         let (stored, name, bytes) = output.as_ref().ok_or("Kein fertiges Dokument.")?;
         if *stored != id {
-            return Err("Dokument ist nicht mehr aktuell.".into());
+            return Err("Document is no longer current.".into());
         }
         (name.clone(), bytes.clone())
     };
@@ -361,18 +361,16 @@ async fn choose_download_portal(name: &str) -> Result<Option<PathBuf>, String> {
         Ok(files) => {
             let uri = files.uris().first().ok_or("Kein Speicherort erhalten.")?;
             let path = tauri::Url::parse(uri.as_str())
-                .map_err(|_| "Ungültiger lokaler Speicherort.")?
+                .map_err(|_| "Invalid local save location.")?
                 .to_file_path()
-                .map_err(|_| "Ungültiger lokaler Speicherort.")?;
+                .map_err(|_| "Invalid local save location.")?;
             if !path.is_absolute() {
-                return Err("Ungültiger Speicherort.".into());
+                return Err("Invalid save location.".into());
             }
             Ok(Some(path))
         }
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(None),
-        Err(error) => Err(format!(
-            "Speicherdialog konnte nicht geöffnet werden: {error}"
-        )),
+        Err(error) => Err(format!("Save dialog could not be opened: {error}")),
     }
 }
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]

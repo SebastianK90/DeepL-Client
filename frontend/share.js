@@ -1,4 +1,4 @@
-export function createShareController({invoke,t,notify,isOverlay,getText}) {
+export function createShareController({invoke,t,localizeError=value=>value,notify,isOverlay,getText}) {
   const $=id=>document.getElementById(id);
   const dialog=$('share-dialog'),button=$('share');
   let busy=false,supported=true,snapshot='';
@@ -31,7 +31,7 @@ export function createShareController({invoke,t,notify,isOverlay,getText}) {
         ?'Text kopiert. In Teams einen Chat wählen und mit Strg+V einfügen.'
         :'Text kopiert – bei Bedarf im Entwurf einfügen.'));
     }catch(error){
-      $('share-error').textContent=t(error instanceof Error?error.message:String(error));
+      $('share-error').textContent=localizeError(error instanceof Error?error.message:String(error));
       $('share-error').hidden=false;
     }finally{busy=false;refresh();if(!dialog.open&&!button.disabled)button.focus();}
   };

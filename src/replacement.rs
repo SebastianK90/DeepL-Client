@@ -20,7 +20,7 @@ pub fn replace(
     _text: String,
     _current: impl Fn() -> bool,
 ) -> Result<(), String> {
-    Err("Ersetzen ist auf diesem Desktop nicht verfügbar. Bitte Kopieren verwenden.".into())
+    Err("Replace is unavailable on this desktop. Please use Copy.".into())
 }
 
 #[cfg(target_os = "windows")]
@@ -101,9 +101,7 @@ mod windows {
         if count != inputs.len() as u32 {
             let release = key(VK_CONTROL, true);
             unsafe { SendInput(1, &release, std::mem::size_of::<INPUT>() as i32) };
-            return Err(
-                "Windows hat die Tastatureingabe blockiert. Bitte Kopieren verwenden.".into(),
-            );
+            return Err("Windows blocked keyboard input. Please use Copy.".into());
         }
         Ok(())
     }
@@ -122,14 +120,14 @@ mod windows {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
         if unsafe { IsWindow(hwnd) } == 0 || pid != target.process_id {
-            return Err("Das ursprüngliche Fenster ist nicht mehr verfügbar.".into());
+            return Err("The original window is no longer available.".into());
         }
         let start = Instant::now();
         while modifiers_down() && start.elapsed() < Duration::from_millis(800) {
             std::thread::sleep(Duration::from_millis(20));
         }
         if modifiers_down() {
-            return Err("Bitte alle Zusatztasten loslassen und erneut Ersetzen wählen.".into());
+            return Err("Release all modifier keys and choose Replace again.".into());
         }
         unsafe {
             if IsIconic(hwnd) != 0 {
@@ -142,10 +140,7 @@ mod windows {
             std::thread::sleep(Duration::from_millis(15));
         }
         if !active(target) || !current() {
-            return Err(
-                "Der Fokus des ursprünglichen Fensters konnte nicht wiederhergestellt werden."
-                    .into(),
-            );
+            return Err("Focus could not be restored to the original window.".into());
         }
         let before = unsafe { GetClipboardSequenceNumber() };
         chord(0x43)?;
@@ -153,10 +148,7 @@ mod windows {
         let mut selected = None;
         while start.elapsed() < Duration::from_millis(1000) {
             if !active(target) || !current() {
-                return Err(
-                    "Die ursprüngliche Textauswahl wurde geändert. Bitte erneut Strg+C+C drücken."
-                        .into(),
-                );
+                return Err("The original selection has changed. Press Ctrl+C+C again.".into());
             }
             let sequence = unsafe { GetClipboardSequenceNumber() };
             if sequence != before {
@@ -171,22 +163,17 @@ mod windows {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let selected=selected.ok_or("Die ursprüngliche Textauswahl konnte nicht bestätigt werden. Bitte Kopieren verwenden.")?;
+        let selected =
+            selected.ok_or("The original selection could not be confirmed. Please use Copy.")?;
         crate::core::quick_session::verify_selection(original, &selected, current())
             .map_err(str::to_string)?;
         if !active(target) || modifiers_down() {
-            return Err(
-                "Der Fokus des ursprünglichen Fensters konnte nicht wiederhergestellt werden."
-                    .into(),
-            );
+            return Err("Focus could not be restored to the original window.".into());
         }
         crate::clipboard::write_text(text).map_err(|e| e.to_string())?;
         // Commit only with the same foreground, focused control, and quick session.
         if !active(target) || !current() || modifiers_down() {
-            return Err(
-                "Die ursprüngliche Textauswahl wurde geändert. Bitte erneut Strg+C+C drücken."
-                    .into(),
-            );
+            return Err("The original selection has changed. Press Ctrl+C+C again.".into());
         }
         chord(0x56)
     }

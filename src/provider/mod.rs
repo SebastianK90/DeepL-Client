@@ -8,17 +8,17 @@ use serde::Deserialize;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    #[error("Netzwerkanfrage fehlgeschlagen. Verbindung prüfen und erneut versuchen.")]
+    #[error("Network request failed. Check your connection and try again.")]
     Network(#[from] reqwest::Error),
     #[error("HTTP {status}: {message}")]
     Http { status: u16, message: String },
-    #[error("Unerwartete Antwort des Übersetzungsdienstes.")]
+    #[error("Unexpected response from the service.")]
     InvalidResponse,
-    #[error("Bitte noch {0} Sekunden warten.")]
+    #[error("Please wait {0} more seconds.")]
     Cooldown(u64),
-    #[error("API-Key fehlt. Bitte in den Einstellungen speichern.")]
+    #[error("API key missing. Save one in Settings.")]
     MissingKey,
-    #[error("Sicherer Schlüsselspeicher nicht verfügbar: {0}")]
+    #[error("Secure credential store unavailable: {0}")]
     Keyring(String),
 }
 
@@ -41,14 +41,14 @@ pub fn client(web: bool) -> Result<Client, ProviderError> {
 
 pub fn status_message(status: u16) -> &'static str {
     match status {
-        400 => "Anfrage abgelehnt. Sprache und Texteingabe prüfen.",
-        401 | 403 => "Zugriff abgelehnt. API-Key prüfen oder später erneut versuchen.",
+        400 => "Request rejected. Check the language and text.",
+        401 | 403 => "Access denied. Check your API key or try again later.",
         413 => "Text zu lang.",
-        429 => "Zu viele Anfragen. Bitte später erneut versuchen.",
-        451 => "Dienst in dieser Region nicht verfügbar.",
-        456 => "Übersetzungskontingent aufgebraucht.",
-        500..=599 => "Übersetzungsdienst vorübergehend nicht verfügbar.",
-        _ => "Übersetzungsdienst hat die Anfrage abgelehnt.",
+        429 => "Too many requests. Please try again later.",
+        451 => "Service unavailable in this region.",
+        456 => "Text processing quota exhausted.",
+        500..=599 => "Service temporarily unavailable.",
+        _ => "The service rejected the request.",
     }
 }
 

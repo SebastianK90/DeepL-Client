@@ -19,7 +19,7 @@ fn read(path: &Path) -> Result<DroppedFile> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| anyhow::anyhow!("Ungültiger Dateiname."))?;
+        .ok_or_else(|| anyhow::anyhow!("Invalid file name."))?;
     let extension = path
         .extension()
         .and_then(|e| e.to_str())
@@ -37,17 +37,17 @@ fn read(path: &Path) -> Result<DroppedFile> {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             32 * 1024 * 1024,
         ),
-        _ => anyhow::bail!("Bitte PNG, JPEG, PDF, DOCX oder PPTX auswählen."),
+        _ => anyhow::bail!("Select PNG, JPEG, PDF, DOCX or PPTX."),
     };
     ensure!(
         path.symlink_metadata()?.is_file(),
-        "Bitte eine reguläre Datei auswählen."
+        "Please select a regular file."
     );
     let file = std::fs::File::open(path)?;
-    ensure!(file.metadata()?.len() <= limit, "Die Datei ist zu groß.");
+    ensure!(file.metadata()?.len() <= limit, "The file is too large.");
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() as u64 <= limit, "Die Datei ist zu groß.");
+    ensure!(bytes.len() as u64 <= limit, "The file is too large.");
     Ok(DroppedFile {
         name: name.into(),
         mime,
@@ -58,7 +58,7 @@ fn read(path: &Path) -> Result<DroppedFile> {
 fn uri_path(uri: &str) -> Result<std::path::PathBuf> {
     tauri::Url::parse(uri)?
         .to_file_path()
-        .map_err(|_| anyhow::anyhow!("Bitte eine lokale Datei auswählen."))
+        .map_err(|_| anyhow::anyhow!("Please select a local file."))
 }
 
 fn configure_targets(original: Option<gtk::TargetList>) -> gtk::TargetList {
@@ -146,7 +146,7 @@ pub fn install(window: &tauri::WebviewWindow) -> tauri::Result<()> {
 
 fn process(app: tauri::AppHandle, paths: &[std::path::PathBuf]) {
     if paths.len() != 1 {
-        let _ = app.emit_to("main", "notice", "Bitte genau eine Datei auswählen.");
+        let _ = app.emit_to("main", "notice", "Select exactly one file.");
         return;
     }
     static READING: AtomicBool = AtomicBool::new(false);

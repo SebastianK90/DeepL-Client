@@ -55,7 +55,7 @@ pub fn crop(
             && region.bottom <= height
             && region.right > region.left
             && region.bottom > region.top,
-        "Ungültiger Ziehbereich."
+        "Invalid drag area."
     );
     let mut output = Vec::with_capacity(buffer_len(region.width(), region.height())?);
     for y in region.top..region.bottom {

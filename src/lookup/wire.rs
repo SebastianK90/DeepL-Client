@@ -1,7 +1,7 @@
 use anyhow::{Result, bail, ensure};
 use std::io::Cursor;
 pub const MAX_PACKET: usize = 2 * 1024 * 1024;
-const INVALID: &str = "Ungültige Antwort des interaktiven Dienstes.";
+const INVALID: &str = "Invalid response from the interactive service.";
 
 #[derive(Clone, Copy)]
 enum Field<'a> {

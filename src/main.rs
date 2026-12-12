@@ -50,14 +50,13 @@ fn main() {
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }
     if let Err(error) = ui::run() {
-        eprintln!("DeepL Client konnte nicht gestartet werden: {error:#}");
+        eprintln!("DeepL Client could not be started: {error:#}");
         #[cfg(target_os = "windows")]
         {
-            let message: Vec<u16> =
-                format!("DeepL Client konnte nicht gestartet werden:\n\n{error:#}")
-                    .encode_utf16()
-                    .chain(std::iter::once(0))
-                    .collect();
+            let message: Vec<u16> = format!("DeepL Client could not be started:\n\n{error:#}")
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
             let title: Vec<u16> = "DeepL Client"
                 .encode_utf16()
                 .chain(std::iter::once(0))

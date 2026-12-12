@@ -20,7 +20,7 @@ fn image_permit(
     gate: std::sync::Arc<tokio::sync::Semaphore>,
 ) -> Result<tokio::sync::OwnedSemaphorePermit> {
     gate.try_acquire_owned()
-        .map_err(|_| anyhow::anyhow!("Eine Bilderkennung läuft bereits."))
+        .map_err(|_| anyhow::anyhow!("Text recognition is already running."))
 }
 // Inspect headers only: compressed-byte limits do not bound decoded pixel memory.
 fn check_image_dimensions(bytes: &[u8]) -> Result<()> {
@@ -28,7 +28,7 @@ fn check_image_dimensions(bytes: &[u8]) -> Result<()> {
         bytes,
         16_000_000,
         16_384,
-        "Das Bild ist zu groß für die Texterkennung (maximal 16 Millionen Pixel).",
+        "The image is too large for text recognition (maximum 16 million pixels).",
     )
 }
 #[cfg(target_os = "linux")]
@@ -37,15 +37,15 @@ fn check_snapshot_dimensions(bytes: &[u8]) -> Result<()> {
         bytes,
         64_000_000,
         30_000,
-        "Der Desktop-Schnappschuss ist zu groß (maximal 64 Millionen Pixel).",
+        "The desktop snapshot is too large (maximum 64 million pixels).",
     )
 }
 fn check_dimensions(bytes: &[u8], max_pixels: u64, max_axis: u32, message: &str) -> Result<()> {
-    let invalid = || anyhow::anyhow!("Ungültiger PNG- oder JPEG-Bildkopf.");
+    let invalid = || anyhow::anyhow!("Invalid PNG or JPEG image header.");
     let (width, height) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         anyhow::ensure!(
             bytes.len() >= 33 && bytes[8..16] == *b"\0\0\0\rIHDR",
-            "Ungültiger PNG-Bildkopf."
+            "Invalid PNG image header."
         );
         (
             u32::from_be_bytes(bytes[16..20].try_into()?),
@@ -54,7 +54,7 @@ fn check_dimensions(bytes: &[u8], max_pixels: u64, max_axis: u32, message: &str)
     } else if bytes.starts_with(&[0xff, 0xd8]) {
         let mut at = 2;
         loop {
-            anyhow::ensure!(bytes.get(at) == Some(&0xff), "Ungültiger JPEG-Bildkopf.");
+            anyhow::ensure!(bytes.get(at) == Some(&0xff), "Invalid JPEG image header.");
             while bytes.get(at) == Some(&0xff) {
                 at += 1;
             }
@@ -63,18 +63,18 @@ fn check_dimensions(bytes: &[u8], max_pixels: u64, max_axis: u32, message: &str)
             // No image data or stand-alone markers may precede the frame header.
             anyhow::ensure!(
                 !matches!(marker, 0 | 0x01 | 0xd0..=0xda),
-                "JPEG-Bildgröße fehlt."
+                "JPEG image size missing."
             );
             let length = bytes.get(at..at + 2).ok_or_else(invalid)?;
             let length = u16::from_be_bytes(length.try_into()?) as usize;
-            anyhow::ensure!(length >= 2, "Ungültiger JPEG-Bildkopf.");
+            anyhow::ensure!(length >= 2, "Invalid JPEG image header.");
             let segment = bytes.get(at..at + length).ok_or_else(invalid)?;
             if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
                 anyhow::ensure!(
                     segment.len() >= 8
                         && segment.len() == 8 + 3 * segment[7] as usize
                         && segment[7] > 0,
-                    "Ungültiger JPEG-Bildkopf."
+                    "Invalid JPEG image header."
                 );
                 break (
                     u16::from_be_bytes([segment[5], segment[6]]) as u32,
@@ -84,7 +84,7 @@ fn check_dimensions(bytes: &[u8], max_pixels: u64, max_axis: u32, message: &str)
             at += length;
         }
     } else {
-        anyhow::bail!("Bitte ein PNG- oder JPEG-Bild auswählen.");
+        anyhow::bail!("Choose a PNG or JPEG image.");
     };
     anyhow::ensure!(
         width > 0
@@ -100,14 +100,14 @@ fn decode_image(encoded: &str) -> Result<Vec<u8>> {
     use base64::Engine;
     anyhow::ensure!(
         encoded.len() <= MAX_IMAGE_BYTES * 4 / 3 + 8,
-        "Das Bild ist zu groß (maximal 8 MB)."
+        "The image is too large (maximum 8 MB)."
     );
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
-        .map_err(|_| anyhow::anyhow!("Ungültiges Bild."))?;
+        .map_err(|_| anyhow::anyhow!("Invalid image."))?;
     anyhow::ensure!(
         bytes.len() <= MAX_IMAGE_BYTES,
-        "Das Bild ist zu groß (maximal 8 MB)."
+        "The image is too large (maximum 8 MB)."
     );
     check_image_dimensions(&bytes)?;
     Ok(bytes)
@@ -132,10 +132,10 @@ pub async fn recognize_image(
     language: String,
 ) -> Result<String, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     if !crate::core::LANGUAGES.contains(&language.as_str()) {
-        return Err("Ungültige Sprache.".into());
+        return Err("Invalid language.".into());
     }
     let permit = ocr_permit().map_err(|e| e.to_string())?;
     let bytes = decode_image(&encoded).map_err(|e| e.to_string())?;
@@ -163,14 +163,14 @@ fn read_image_text(bytes: &[u8], language: &str) -> Result<String> {
     stream.Seek(0)?;
     let decoder = BitmapDecoder::CreateAsync(&stream)?
         .join()
-        .map_err(|_| anyhow::anyhow!("Das Bild konnte nicht gelesen werden."))?;
+        .map_err(|_| anyhow::anyhow!("The image could not be read."))?;
     let max = OcrEngine::MaxImageDimension()?;
     anyhow::ensure!(
         decoder.PixelWidth()? > 0
             && decoder.PixelHeight()? > 0
             && decoder.PixelWidth()? <= max
             && decoder.PixelHeight()? <= max,
-        "Das Bild ist zu groß für die Texterkennung."
+        "The image dimensions exceed the text recognition limit."
     );
     let bitmap = decoder
         .GetSoftwareBitmapConvertedAsync(
@@ -223,7 +223,7 @@ mod ocr_process;
 mod portal;
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 fn read_image_text(_bytes: &[u8], _language: &str) -> Result<String> {
-    anyhow::bail!("Bilderkennung wird auf diesem System nicht unterstützt.")
+    anyhow::bail!("Text recognition is not supported on this system.")
 }
 #[cfg(target_os = "windows")]
 mod native;
@@ -246,26 +246,26 @@ pub async fn capture_screenshot(
     hint: Option<String>,
 ) -> Result<Option<String>, String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     if !crate::core::LANGUAGES.contains(&language.as_str()) {
-        return Err("Ungültige Sprache.".into());
+        return Err("Invalid language.".into());
     }
     if hint.as_ref().is_some_and(|hint| hint.chars().count() > 200) {
-        return Err("Ungültiger Ziehbereich.".into());
+        return Err("Invalid drag area.".into());
     }
     if CAPTURING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
-        return Err("Eine Screenshot-Erfassung läuft bereits.".into());
+        return Err("A screenshot capture is already running.".into());
     }
     let _guard = CaptureGuard(window.clone());
     let permit = screenshot_permit().map_err(|e| e.to_string())?;
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = (language, hint);
-        Err("Screenshot-Erfassung ist derzeit nur unter Windows verfügbar.".into())
+        Err("Screenshot capture is currently available only on Windows.".into())
     }
     #[cfg(target_os = "linux")]
     {
@@ -294,7 +294,7 @@ pub async fn capture_screenshot(
     {
         window
             .hide()
-            .map_err(|_| "Fenster konnte nicht ausgeblendet werden.")?;
+            .map_err(|_| "The window could not be hidden.")?;
         tokio::time::sleep(std::time::Duration::from_millis(180)).await;
         tokio::task::spawn_blocking(move || {
             // The native worker retains the reservation if its caller is cancelled.
@@ -313,7 +313,7 @@ pub async fn capture_screenshot(
 
 #[cfg(target_os = "windows")]
 fn windows_capture(language: &str, hint: &str) -> Result<Option<String>> {
-    anyhow::ensure!(hint.chars().count() <= 200, "Ungültiger Ziehbereich.");
+    anyhow::ensure!(hint.chars().count() <= 200, "Invalid drag area.");
     let Some(image) = native::select(hint)? else {
         return Ok(None);
     };
@@ -326,9 +326,8 @@ struct Apartment;
 impl Apartment {
     fn new() -> Result<Self> {
         use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|_| {
-            anyhow::anyhow!("Windows-Texterkennung konnte nicht initialisiert werden.")
-        })?;
+        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+            .map_err(|_| anyhow::anyhow!("Windows text recognition could not be initialized."))?;
         Ok(Self)
     }
 }
@@ -359,7 +358,7 @@ fn recognize(image: arboard::ImageData<'_>, language: &str) -> Result<String> {
                 .checked_mul(image.height)
                 .and_then(|p| p.checked_mul(4))
                 == Some(image.bytes.len()),
-        "Der Screenshot ist zu groß oder ungültig. Bitte einen kleineren Bereich auswählen."
+        "The screenshot is too large or invalid. Please select a smaller area."
     );
     let mut bgra = image.bytes.into_owned();
     for pixel in bgra.as_chunks_mut::<4>().0 {
@@ -384,7 +383,7 @@ fn recognize_bitmap(
 ) -> Result<String> {
     use anyhow::Context;
     use windows::{Globalization::Language, Media::Ocr::OcrEngine};
-    let engine = ocr_language(language).and_then(|code|Language::CreateLanguage(&code.into()).ok()).and_then(|lang|OcrEngine::TryCreateFromLanguage(&lang).ok()).or_else(||OcrEngine::TryCreateFromUserProfileLanguages().ok()).context("Keine Windows-OCR-Sprache installiert. Bitte ein Sprachpaket mit Texterkennung in Windows installieren.")?;
+    let engine = ocr_language(language).and_then(|code|Language::CreateLanguage(&code.into()).ok()).and_then(|lang|OcrEngine::TryCreateFromLanguage(&lang).ok()).or_else(||OcrEngine::TryCreateFromUserProfileLanguages().ok()).context("No Windows OCR language is installed. Please install a Windows language pack with text recognition.")?;
     let recognized = engine
         .RecognizeAsync(&bitmap)
         .context("Windows-Texterkennung fehlgeschlagen.")?
@@ -422,10 +421,13 @@ fn ocr_language(code: &str) -> Option<String> {
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 fn checked_text(text: &str) -> Result<String> {
     let text = text.replace("\r\n", "\n").trim().to_string();
-    anyhow::ensure!(!text.is_empty(), "Im Screenshot wurde kein Text erkannt.");
+    anyhow::ensure!(
+        !text.is_empty(),
+        "No text was recognized in the screenshot."
+    );
     anyhow::ensure!(
         text.chars().count() <= crate::core::MAX_CHARS,
-        "Der Screenshot enthält mehr als 100.000 Zeichen."
+        "The screenshot contains more than 100,000 characters."
     );
     Ok(text)
 }
@@ -601,7 +603,7 @@ pub(crate) struct CaptureRect {
 #[tauri::command]
 pub fn capture_area_state(window: tauri::WebviewWindow) -> Result<CaptureFrame, String> {
     if window.label() != "capture-select" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     #[cfg(target_os = "linux")]
     {
@@ -609,7 +611,7 @@ pub fn capture_area_state(window: tauri::WebviewWindow) -> Result<CaptureFrame, 
     }
     #[cfg(not(target_os = "linux"))]
     {
-        Err("Aufnahme nicht verfügbar.".into())
+        Err("Capture unavailable.".into())
     }
 }
 #[tauri::command]
@@ -619,7 +621,7 @@ pub fn capture_area_finish(
     region: Option<CaptureRect>,
 ) -> Result<(), String> {
     if window.label() != "capture-select" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     #[cfg(target_os = "linux")]
     {
@@ -628,6 +630,6 @@ pub fn capture_area_finish(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (token, region);
-        Err("Aufnahme nicht verfügbar.".into())
+        Err("Capture unavailable.".into())
     }
 }

@@ -22,7 +22,7 @@ fn worker() -> &'static mpsc::Sender<Command> {
                     Command::Read(reply) => {
                         let result = clipboard
                             .as_mut()
-                            .context("Zwischenablage nicht verfügbar")
+                            .context("Clipboard unavailable")
                             .and_then(|c| c.get_text().context("Kein Text in der Zwischenablage"));
                         let _ = reply.send(result);
                     }
@@ -30,15 +30,15 @@ fn worker() -> &'static mpsc::Sender<Command> {
                     Command::ReadPrimary(reply) => {
                         use arboard::{GetExtLinux, LinuxClipboardKind};
                         let result = clipboard.as_mut()
-                            .context("Textmarkierung nicht verfügbar")
+                            .context("Text selection unavailable")
                             .and_then(|c| c.get().clipboard(LinuxClipboardKind::Primary).text()
-                                .context("Keine Textmarkierung verfügbar. Bitte Text in der Quellanwendung markieren."));
+                                .context("No text selection available. Select text in the source application."));
                         let _ = reply.send(result);
                     }
                     Command::Write(text, reply) => {
                         let result = clipboard
                             .as_mut()
-                            .context("Zwischenablage nicht verfügbar")
+                            .context("Clipboard unavailable")
                             .and_then(|c| c.set_text(text).context("Kopieren fehlgeschlagen"));
                         let _ = reply.send(result);
                     }
@@ -53,10 +53,10 @@ pub fn read_text() -> Result<String> {
     let (tx, rx) = mpsc::channel();
     worker().send(Command::Read(tx))?;
     let text = rx.recv_timeout(std::time::Duration::from_secs(2))??;
-    anyhow::ensure!(!text.trim().is_empty(), "Die Zwischenablage ist leer.");
+    anyhow::ensure!(!text.trim().is_empty(), "The clipboard is empty.");
     anyhow::ensure!(
         text.chars().count() <= crate::core::MAX_CHARS,
-        "Die Zwischenablage enthält mehr als 100.000 Zeichen."
+        "The clipboard contains more than 100,000 characters."
     );
     Ok(text)
 }
@@ -70,11 +70,11 @@ pub fn write_text(text: String) -> Result<()> {
 fn validate_primary(text: String) -> Result<String> {
     anyhow::ensure!(
         !text.trim().is_empty(),
-        "Keine Textmarkierung verfügbar. Bitte Text in der Quellanwendung markieren."
+        "No text selection available. Select text in the source application."
     );
     anyhow::ensure!(
         text.chars().count() <= crate::core::MAX_CHARS,
-        "Die Textmarkierung enthält mehr als 100.000 Zeichen."
+        "The text selection contains more than 100,000 characters."
     );
     Ok(text)
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.22 — 2026-12-12
+
+- The backend now reports all errors and notices in English. The interface still shows them in the selected language, German included.
+- About 90 backend messages had no translation and were shown in German in every interface language. They are now translated into all six languages (for example PDF, OCR, screenshot and file errors).
+- Error translation in the interface also recognises messages with values, such as waiting times, voice names or file paths, and now works in the share dialog and the word lookup.
+
 ## 0.1.21 — 2026-12-11
 
 - PDF translation: PDFs printed from Firefox or Chrome store every glyph as its own text object, so the app sent single letters to DeepL and the result stayed in the source language. Consecutive objects on the same line with the same font, size and colour are now merged into lines before translation (265 instead of 5,163 requests on the test page).

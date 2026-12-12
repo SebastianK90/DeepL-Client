@@ -14,7 +14,7 @@ pub(super) fn read(reader: &mut impl Read, allowed: &[u8]) -> Result<Frame> {
     let mut header = [0u8; 5];
     reader.read_exact(&mut header)?;
     let kind = header[0];
-    ensure!(allowed.contains(&kind), "Ungültige PDF-Prozessantwort.");
+    ensure!(allowed.contains(&kind), "Invalid PDF process response.");
     let len = u32::from_le_bytes(header[1..].try_into()?) as usize;
     let limit = match kind {
         INPUT => 32 * 1024 * 1024,
@@ -25,7 +25,7 @@ pub(super) fn read(reader: &mut impl Read, allowed: &[u8]) -> Result<Frame> {
     };
     ensure!(
         len > 0 && len <= limit,
-        "PDF-Prozessantwort überschreitet die Größenbegrenzung."
+        "The PDF process response exceeds the size limit."
     );
     let mut bytes = vec![0; len];
     reader.read_exact(&mut bytes)?;

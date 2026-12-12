@@ -146,15 +146,15 @@ impl Config {
     pub fn validate(&self) -> Result<()> {
         anyhow::ensure!(
             ["en", "de", "cs", "fr", "ja", "it"].contains(&self.ui_language.as_str()),
-            "Ungültige Oberflächensprache."
+            "Invalid interface language."
         );
         anyhow::ensure!(
             super::WRITE_LANGUAGES.contains(&self.write_language.as_str()),
-            "Diese Sprache wird von Write nicht unterstützt."
+            "Write does not support this language."
         );
         anyhow::ensure!(
             (300..=400).contains(&self.hotkey_ms),
-            "Hotkey-Fenster muss zwischen 300 und 400 ms liegen."
+            "The hotkey window must be between 300 and 400 ms."
         );
         anyhow::ensure!(
             ["light", "dark", "system"].contains(&self.theme.as_str()),
@@ -162,16 +162,16 @@ impl Config {
         );
         anyhow::ensure!(
             super::LANGUAGES.contains(&self.source.as_str()),
-            "Ungültige Quellsprache."
+            "Invalid source language."
         );
         anyhow::ensure!(
             self.target != "AUTO" && super::LANGUAGES.contains(&self.target.as_str()),
-            "Ungültige Zielsprache."
+            "Invalid target language."
         );
         anyhow::ensure!(
             self.main_size.valid(WindowSize::MAIN_MIN)
                 && self.quick_size.valid(WindowSize::QUICK_MIN),
-            "Ungültige Fenstergröße."
+            "Invalid window size."
         );
         Ok(())
     }
@@ -193,7 +193,7 @@ impl Storage {
             });
         }
         let dirs = ProjectDirs::from("dev", "Local", "DeepLClient")
-            .context("Benutzerverzeichnis nicht verfügbar")?;
+            .context("User directory unavailable")?;
         Ok(Self {
             config: dirs.config_dir().join("config.toml"),
             history: dirs.data_local_dir().join("history.json"),
@@ -202,7 +202,7 @@ impl Storage {
     pub fn load_config(&self) -> Result<Config> {
         match std::fs::read_to_string(&self.config) {
             Ok(text) => {
-                let config: Config = toml::from_str(&text).context("config.toml ist ungültig")?;
+                let config: Config = toml::from_str(&text).context("config.toml is invalid")?;
                 config.validate()?;
                 Ok(config)
             }
@@ -236,7 +236,7 @@ impl Storage {
 }
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = path.parent().context("Kein übergeordnetes Verzeichnis")?;
+    let parent = path.parent().context("No parent directory")?;
     std::fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(bytes)?;
@@ -245,7 +245,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub const CONFIG_RECOVERY_NOTICE: &str = "Die Einstellungen waren ungültig und wurden als config.toml.broken gesichert. Die App startet mit Standardeinstellungen.";
+pub const CONFIG_RECOVERY_NOTICE: &str = "Settings were invalid and were backed up as config.toml.broken. The app is starting with default settings.";
 
 pub fn key_entry() -> Result<keyring::Entry> {
     Ok(keyring::Entry::new(

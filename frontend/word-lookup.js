@@ -1,6 +1,6 @@
 // Result text stays plain Unicode. The backend owns contextual alternatives and
 // validates a server-issued ticket before applying a complete replacement.
-export function createWordLookup({invoke,t=value=>value,context,changed,error=()=>{},speak=()=>{},speechState=()=>({active:null,busy:false}),stopSpeech=()=>{}}){
+export function createWordLookup({invoke,t=value=>value,localizeError=value=>value,context,changed,error=()=>{},speak=()=>{},speechState=()=>({active:null,busy:false}),stopSpeech=()=>{}}){
  const display=document.getElementById('result-display');
  const original=document.getElementById('source-text');
  if(!display)throw new Error('Missing result-display');
@@ -45,7 +45,7 @@ export function createWordLookup({invoke,t=value=>value,context,changed,error=()
  }
  function showData(candidate){if(!current(candidate)||candidate.applying)return;panels.setAttribute('aria-labelledby',tabButtons[candidate.tab].id);for(const [key,button] of Object.entries(tabButtons)){button.setAttribute('aria-selected',String(key===candidate.tab));button.tabIndex=key===candidate.tab?0:-1;}
   const slot=candidate[candidate.tab];if(!slot){message(candidate.tab==='alternatives'||candidate.context.mode==='write'?'Alternativen werden geladen …':'Wörterbuch wird geladen …',true);return;}
-  if(slot.error){message(slot.error);return;}if(slot.pending){message(candidate.tab==='alternatives'||candidate.context.mode==='write'?'Alternativen werden geladen …':'Wörterbuch wird geladen …',true);return;}
+  if(slot.error){message(localizeError(slot.error));return;}if(slot.pending){message(candidate.tab==='alternatives'||candidate.context.mode==='write'?'Alternativen werden geladen …':'Wörterbuch wird geladen …',true);return;}
   if(candidate.tab==='dictionary'&&candidate.context.mode!=='write'){dictionaryEntries(slot.value,candidate);return;}
   highlight(candidate,slot.value);
   const alternatives=slot.value.alternatives||[];if(!alternatives.length){message('Keine Alternativen gefunden.');return;}

@@ -14,30 +14,30 @@ impl Drop for PortalImage {
 }
 fn consume(uri: &str, requested: SystemTime) -> Result<Vec<u8>> {
     let uri = tauri::Url::parse(uri)?;
-    let path = uri.to_file_path().map_err(|_| {
-        anyhow::anyhow!("Das Screenshot-Portal hat keine lokale Bilddatei geliefert.")
-    })?;
+    let path = uri
+        .to_file_path()
+        .map_err(|_| anyhow::anyhow!("The screenshot portal did not return a local image file."))?;
     let metadata = path.symlink_metadata()?;
-    ensure!(metadata.is_file(), "Ungültige Screenshot-Datei.");
+    ensure!(metadata.is_file(), "Invalid screenshot file.");
     ensure!(
         metadata.modified()?
             >= requested
                 .checked_sub(Duration::from_secs(2))
                 .unwrap_or(SystemTime::UNIX_EPOCH),
-        "Das Screenshot-Portal lieferte eine alte Datei."
+        "The screenshot portal returned an old file."
     );
     let image = PortalImage(path);
     let file = std::fs::File::open(&image.0)?;
     ensure!(
         file.metadata()?.len() <= super::MAX_SNAPSHOT_BYTES as u64,
-        "Das Bild ist zu groß (maximal 32 MB)."
+        "The image is too large (maximum 32 MB)."
     );
     let mut bytes = Vec::new();
     file.take(super::MAX_SNAPSHOT_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     ensure!(
         bytes.len() <= super::MAX_SNAPSHOT_BYTES,
-        "Das Bild ist zu groß (maximal 32 MB)."
+        "The image is too large (maximum 32 MB)."
     );
     super::check_snapshot_dimensions(&bytes)?;
     Ok(bytes)

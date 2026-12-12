@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 const ROOT: &str = "https://ita-free.www.deepl.com";
-const FAILED: &str = "Interaktive DeepL-Verbindung fehlgeschlagen. Bitte erneut versuchen.";
-const INVALID: &str = "Ungültige Antwort des interaktiven Dienstes.";
-const STALE: &str = "Die Wortauswahl ist nicht mehr aktuell. Bitte das Wort erneut auswählen.";
+const FAILED: &str = "Interactive DeepL connection failed. Please try again.";
+const INVALID: &str = "Invalid response from the interactive service.";
+const STALE: &str = "This word selection has expired. Select the word again.";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -53,14 +53,14 @@ impl LookupRequest {
                 && !self.target_text.trim().is_empty()
                 && self.source_text.chars().count() <= 5000
                 && self.target_text.encode_utf16().count() <= 20000,
-            "Ungültige Wortauswahl."
+            "Invalid word selection."
         );
         language(&self.source_language)?;
         language(&self.target_language)?;
         if self.mode == LookupMode::Write {
             ensure!(
                 self.source_language == self.target_language,
-                "Ungültige Wortauswahl."
+                "Invalid word selection."
             );
             crate::core::TranslationRequest {
                 text: self.source_text.clone(),
@@ -71,12 +71,15 @@ impl LookupRequest {
             .validate_write()
             .map_err(anyhow::Error::msg)?;
         } else {
-            ensure!(self.kind == AlternativeKind::Word, "Ungültige Wortauswahl.");
+            ensure!(
+                self.kind == AlternativeKind::Word,
+                "Invalid word selection."
+            );
         }
         wire::utf16_byte(&self.target_text, self.offset)?;
         ensure!(
             self.offset < self.target_text.encode_utf16().count() as u64,
-            "Ungültige Wortauswahl."
+            "Invalid word selection."
         );
         Ok(())
     }
@@ -93,7 +96,7 @@ fn language(code: &str) -> Result<String> {
     let normalized = code.to_uppercase();
     ensure!(
         crate::core::LANGUAGES.contains(&normalized.as_str()) && normalized != "AUTO",
-        "Ungültige Wortauswahl."
+        "Invalid word selection."
     );
     Ok(match normalized.as_str() {
         "EN" => "en-GB".into(),
@@ -261,7 +264,7 @@ impl InteractiveClient {
     }
     fn publish(&self, value: u64, ticket: &str) -> Result<()> {
         let mut epoch = self.epoch.lock().map_err(|_| anyhow::anyhow!(FAILED))?;
-        ensure!(epoch.value == value, "Wortabfrage abgebrochen.");
+        ensure!(epoch.value == value, "Word lookup cancelled.");
         epoch.ticket = Some(ticket.into());
         Ok(())
     }
@@ -270,7 +273,7 @@ impl InteractiveClient {
         mut cancel: tokio::sync::watch::Receiver<u64>,
         work: impl std::future::Future<Output = Result<T>>,
     ) -> Result<T> {
-        tokio::select! {biased;_=cancel.changed()=>bail!("Wortabfrage abgebrochen."),result=tokio::time::timeout(Duration::from_secs(40),work)=>result.map_err(|_|anyhow::anyhow!(FAILED))?}
+        tokio::select! {biased;_=cancel.changed()=>bail!("Word lookup cancelled."),result=tokio::time::timeout(Duration::from_secs(40),work)=>result.map_err(|_|anyhow::anyhow!(FAILED))?}
     }
 }
 
@@ -402,7 +405,7 @@ impl Session {
             .map_err(|_| anyhow::anyhow!(FAILED))?;
         ensure!(
             response.status().is_success(),
-            "Interaktive DeepL-Sitzung ist derzeit nicht verfügbar."
+            "Interactive DeepL session is currently unavailable."
         );
         let mut data = Vec::new();
         while let Some(chunk) = response
@@ -498,7 +501,7 @@ impl Session {
         }
         ensure!(
             session.target == session.request.target_text,
-            "Das Ergebnis hat sich geändert. Bitte erneut übersetzen."
+            "The result has changed. Please translate again."
         );
         Ok(session)
     }

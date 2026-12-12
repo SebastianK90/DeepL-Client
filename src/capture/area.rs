@@ -14,18 +14,18 @@ static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 pub(super) fn state() -> Result<CaptureFrame> {
     SESSION
         .lock()
-        .map_err(|_| anyhow::anyhow!("Aufnahme nicht verfügbar."))?
+        .map_err(|_| anyhow::anyhow!("Capture unavailable."))?
         .as_mut()
         .and_then(|s| s.frame.take())
-        .ok_or_else(|| anyhow::anyhow!("Aufnahme nicht verfügbar."))
+        .ok_or_else(|| anyhow::anyhow!("Capture unavailable."))
 }
 pub(super) fn finish(token: &str, region: Option<CaptureRect>) -> Result<()> {
     let mut session = SESSION
         .lock()
-        .map_err(|_| anyhow::anyhow!("Aufnahme nicht verfügbar."))?;
+        .map_err(|_| anyhow::anyhow!("Capture unavailable."))?;
     ensure!(
         session.as_ref().is_some_and(|s| s.token == token),
-        "Aufnahme nicht mehr aktuell."
+        "Capture is no longer current."
     );
     if let Some(session) = session.take() {
         let _ = session.sender.send(region);
@@ -62,7 +62,7 @@ pub(super) async fn select(
     let (sender, receiver) = tokio::sync::oneshot::channel();
     *SESSION
         .lock()
-        .map_err(|_| anyhow::anyhow!("Aufnahme nicht verfügbar."))? = Some(Session {
+        .map_err(|_| anyhow::anyhow!("Capture unavailable."))? = Some(Session {
         token: token.clone(),
         frame: Some(CaptureFrame {
             token,
@@ -79,7 +79,7 @@ pub(super) async fn select(
         "capture-select",
         tauri::WebviewUrl::App("capture-area.html".into()),
     )
-    .title("DeepL – Bereich auswählen")
+    .title("DeepL – Select area")
     .decorations(false)
     .fullscreen(true)
     .always_on_top(true)
@@ -115,13 +115,13 @@ fn crop(bytes: &[u8], region: CaptureRect) -> Result<Vec<u8>> {
                 .y
                 .checked_add(region.height)
                 .is_some_and(|y| y <= image.height()),
-        "Ungültiger Ziehbereich."
+        "Invalid drag area."
     );
     ensure!(
         region.width <= 16_384
             && region.height <= 16_384
             && u64::from(region.width) * u64::from(region.height) <= 16_000_000,
-        "Das Bild ist zu groß für die Texterkennung (maximal 16 Millionen Pixel)."
+        "The image is too large for text recognition (maximum 16 million pixels)."
     );
     let cropped = image
         .crop_imm(region.x, region.y, region.width, region.height)
@@ -131,7 +131,7 @@ fn crop(bytes: &[u8], region: CaptureRect) -> Result<Vec<u8>> {
     let bytes = output.into_inner();
     ensure!(
         bytes.len() <= super::MAX_IMAGE_BYTES,
-        "Das Bild ist zu groß (maximal 8 MB)."
+        "The image is too large (maximum 8 MB)."
     );
     Ok(bytes)
 }

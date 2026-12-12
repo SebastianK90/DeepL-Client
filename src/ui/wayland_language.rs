@@ -31,7 +31,7 @@ pub(super) async fn open(
         || choices.len() > crate::core::LANGUAGES.len()
         || placeholder.len() > 300
     {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     for item in &choices {
         if item.label.chars().count() > 120
@@ -40,7 +40,7 @@ pub(super) async fn open(
             || (mode == WorkMode::Write
                 && !crate::core::WRITE_LANGUAGES.contains(&item.code.as_str()))
         {
-            return Err("Ungültige Zielsprache.".into());
+            return Err("Invalid target language.".into());
         }
     }
     if [anchor.x, anchor.y, anchor.width, anchor.height]
@@ -51,12 +51,12 @@ pub(super) async fn open(
         || anchor.width <= 0.
         || anchor.height <= 0.
     {
-        return Err("Ungültiger Ziehbereich.".into());
+        return Err("Invalid drag area.".into());
     }
     let origin = tauri::async_runtime::spawn_blocking(super::kwin_geometry::quick_origin)
         .await
         .map_err(|e| e.to_string())?
-        .ok_or("KDE-Fensterposition nicht verfügbar.")?;
+        .ok_or("KDE window position unavailable.")?;
     let config = lock(&app.state::<AppState>().config)?.clone();
     let revision = language_popup::open_native(&app, mode, source)?;
     let selected = language_popup::selected(&config, mode, source).to_owned();

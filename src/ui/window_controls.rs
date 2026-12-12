@@ -13,7 +13,7 @@ pub fn main_window_action(
     action: WindowAction,
 ) -> Result<(), String> {
     if window.label() != "main" {
-        return Err("Ungültiges Fenster.".into());
+        return Err("Invalid window.".into());
     }
     let result = match action {
         WindowAction::Minimize => window.minimize(),

@@ -6,9 +6,8 @@ use std::{
     io::{Read, Seek},
 };
 
-const INVALID: &str = "Office-Datei enthält ungültige oder mehrdeutige Paketpfade.";
-const UNSAFE: &str =
-    "Office-Datei enthält aktive Inhalte oder unsichere externe Verweise und wird nicht übersetzt.";
+const INVALID: &str = "The Office file contains invalid or ambiguous package paths.";
+const UNSAFE: &str = "The Office file contains active content or unsafe external references and cannot be translated.";
 const XML_LIMIT: usize = 1024 * 1024;
 const TOTAL_XML_LIMIT: usize = 4 * XML_LIMIT;
 const TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -218,7 +217,7 @@ fn content_types(data: &[u8], extension: &str) -> Result<XmlParts> {
         }
         Ok(())
     })?;
-    ensure!(found, "Dateiinhalt und Dateityp stimmen nicht überein.");
+    ensure!(found, "File content and file type do not match.");
     Ok(parts)
 }
 fn relationships(data: &[u8], part: &str) -> Result<HashSet<String>> {
@@ -551,7 +550,7 @@ pub(super) fn validate<R: Read + Seek>(
         safe_part(&canonical)?;
         ensure!(
             !canonical.starts_with("_xmlsignatures/"),
-            "Signierte Office-Dateien werden nicht verändert."
+            "Signed Office files are not modified."
         );
         if canonical == "[content_types].xml" || canonical.ends_with(".rels") {
             ensure!(part.size() <= XML_LIMIT as u64, UNSAFE);
@@ -567,7 +566,7 @@ pub(super) fn validate<R: Read + Seek>(
         }
     }
     let types = content_types(
-        &types.ok_or_else(|| anyhow::anyhow!("Dateiinhalt und Dateityp stimmen nicht überein."))?,
+        &types.ok_or_else(|| anyhow::anyhow!("File content and file type do not match."))?,
         extension,
     )?;
     // OPC parts are located by relationship and MIME type, not by their filename.

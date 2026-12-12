@@ -42,13 +42,10 @@ impl TranslationRequest {
     pub fn validate_write(&self) -> Result<(), String> {
         self.validate()?;
         if !WRITE_LANGUAGES.contains(&self.target.as_str()) {
-            return Err("Write unterstützt diese Sprache nicht.".into());
+            return Err("Write does not support this language.".into());
         }
         if self.style != WritingStyle::Default && !STYLE_LANGUAGES.contains(&self.target.as_str()) {
-            return Err(
-                "Schreibstile sind für diese Sprache nicht verfügbar. Bitte Standard wählen."
-                    .into(),
-            );
+            return Err("Writing styles are unavailable for this language. Choose Default.".into());
         }
         Ok(())
     }
@@ -57,27 +54,27 @@ impl TranslationRequest {
     pub fn validate_for(&self, provider: config::ProviderMode) -> Result<(), String> {
         if provider == config::ProviderMode::Web {
             if self.text.chars().count() > WEB_MAX_CHARS {
-                return Err("Maximal 15.000 Zeichen pro Anfrage.".into());
+                return Err("Maximum 15,000 characters per request.".into());
             }
         } else if serde_json::to_string(&self.text).map_or(usize::MAX, |json| json.len())
             > API_MAX_TEXT_BYTES
         {
-            return Err("Der Text ist zu groß für eine DeepL-API-Anfrage (maximal 128 KB).".into());
+            return Err("The text is too large for a DeepL API request (maximum 128 KB).".into());
         }
         Ok(())
     }
     pub fn validate(&self) -> Result<(), String> {
         if self.text.trim().is_empty() {
-            return Err("Bitte Text eingeben.".into());
+            return Err("Please enter text.".into());
         }
         if self.text.chars().count() > MAX_CHARS {
-            return Err("Maximal 100.000 Zeichen pro Anfrage.".into());
+            return Err("Maximum 100,000 characters per request.".into());
         }
         if !LANGUAGES.contains(&self.target.as_str()) || self.target == "AUTO" {
-            return Err("Ungültige Zielsprache.".into());
+            return Err("Invalid target language.".into());
         }
         if !LANGUAGES.contains(&self.source.as_str()) {
-            return Err("Ungültige Quellsprache.".into());
+            return Err("Invalid source language.".into());
         }
         Ok(())
     }

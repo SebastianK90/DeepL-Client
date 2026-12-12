@@ -20,11 +20,11 @@ pub const MAX_ENTRIES: usize = 500;
 const MAX_ENTRY_BYTES: usize = 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
-pub const READ_ONLY_NOTICE: &str = "Der Verlauf konnte nicht geladen oder gesichert werden. Er bleibt unverändert; Speichern ist für diese Sitzung deaktiviert.";
-pub const RECOVERY_NOTICE: &str = "Der Verlauf war beschädigt oder zu groß und wurde separat gesichert. Ein neuer Verlauf wurde gestartet.";
+pub const READ_ONLY_NOTICE: &str = "History could not be loaded or backed up. It remains unchanged; saving history is disabled for this session.";
+pub const RECOVERY_NOTICE: &str = "History was damaged or too large and was backed up separately. A new history has been started.";
 
 #[derive(Debug, thiserror::Error)]
-#[error("Verlauf ist ungültig oder überschreitet die Größenlimits.")]
+#[error("History is invalid or exceeds the size limits.")]
 struct InvalidHistory;
 fn entry_bytes(entry: &HistoryEntry) -> usize {
     [

@@ -8,7 +8,7 @@ pub fn start(app: AppHandle, ms: u64) {
                 crate::ui::set_hotkey_status(
                     &app,
                     &format!(
-                        "Wayland-Portal nicht verfügbar: {e}. Zwischenablage im Fenster einfügen."
+                        "Wayland portal unavailable: {e}. Paste the clipboard into the window."
                     ),
                 );
             }
@@ -16,7 +16,7 @@ pub fn start(app: AppHandle, ms: u64) {
     } else {
         std::thread::spawn(move || {
             if let Err(e) = x11(&app, ms) {
-                crate::ui::set_hotkey_status(&app, &format!("X11-Hotkey nicht verfügbar: {e}"));
+                crate::ui::set_hotkey_status(&app, &format!("X11 shortcut unavailable: {e}"));
             }
         });
     }
@@ -31,13 +31,13 @@ async fn portal(app: AppHandle) -> anyhow::Result<()> {
     if let Err(error) = ashpd::register_host_app(app_id).await {
         // Older portals may lack Registry, or a desktop launcher may already
         // have associated this connection. Still attempt the shortcut session.
-        eprintln!("Portal-App-ID konnte nicht registriert werden: {error}");
+        eprintln!("Portal app ID could not be registered: {error}");
     }
     let proxy = GlobalShortcuts::new().await?;
     let session = proxy.create_session(Default::default()).await?;
     let mut activated = proxy.receive_activated().await?;
     let shortcuts = [
-        NewShortcut::new("quick-translate", "Markierten Text übersetzen")
+        NewShortcut::new("quick-translate", "Translate selected text")
             .preferred_trigger("CTRL+ALT+d"),
     ];
     proxy
@@ -46,7 +46,7 @@ async fn portal(app: AppHandle) -> anyhow::Result<()> {
         .response()?;
     crate::ui::set_hotkey_status(
         &app,
-        "Wayland: Ctrl+Alt+D übersetzt die Textmarkierung (PRIMARY).",
+        "Wayland: Ctrl+Alt+D translates selected text (PRIMARY).",
     );
     while let Some(event) = activated.next().await {
         if event.shortcut_id() == "quick-translate" {

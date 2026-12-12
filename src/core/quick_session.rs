@@ -29,14 +29,14 @@ impl QuickSession {
     }
     pub fn replacement(&self, id: u64, displayed: &str) -> Result<String, &'static str> {
         if id != self.id || self.consumed {
-            return Err("Diese Quick-Assist-Sitzung ist nicht mehr aktuell.");
+            return Err("This Quick Assist session is no longer current.");
         }
         let (_, result, _) = self
             .result
             .as_ref()
             .ok_or("Kein aktuelles Ergebnis zum Ersetzen vorhanden.")?;
         if displayed != result.text {
-            return Err("Das angezeigte Ergebnis ist nicht mehr aktuell.");
+            return Err("The displayed result is no longer current.");
         }
         Ok(result.text.clone())
     }
@@ -49,10 +49,10 @@ pub fn verify_selection(
     session_current: bool,
 ) -> Result<(), &'static str> {
     if !session_current {
-        return Err("Diese Quick-Assist-Sitzung ist nicht mehr aktuell.");
+        return Err("This Quick Assist session is no longer current.");
     }
     if original != observed || original.is_empty() {
-        return Err("Die ursprüngliche Textauswahl wurde geändert. Bitte erneut Strg+C+C drücken.");
+        return Err("The original selection has changed. Press Ctrl+C+C again.");
     }
     Ok(())
 }

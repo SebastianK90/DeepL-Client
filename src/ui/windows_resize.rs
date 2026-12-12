@@ -29,7 +29,7 @@ pub(super) async fn start(
         };
         let mut origin = POINT { x: 0, y: 0 };
         if GetWindowRect(hwnd as _, &mut rect) == 0 || GetCursorPos(&mut origin) == 0 {
-            return Err("Fenstergröße konnte nicht geändert werden.".to_string());
+            return Err("Could not resize the window.".to_string());
         }
         let initial = ResizeRect {
             x: rect.left,
@@ -44,7 +44,7 @@ pub(super) async fn start(
             bottom: 0,
         };
         if GetClientRect(hwnd as _, &mut client) == 0 {
-            return Err("Fenstergröße konnte nicht geändert werden.".to_string());
+            return Err("Could not resize the window.".to_string());
         }
         let minimum = (
             ((492.0 * scale).round() as i32).saturating_add(
@@ -69,7 +69,7 @@ pub(super) async fn start(
         {
             let mut cursor = POINT { x: 0, y: 0 };
             if GetCursorPos(&mut cursor) == 0 {
-                return Err("Fenstergröße konnte nicht geändert werden.".to_string());
+                return Err("Could not resize the window.".to_string());
             }
             let resized = quick_resize_rect(
                 initial,
@@ -90,7 +90,7 @@ pub(super) async fn start(
                 SWP_NOZORDER | SWP_NOACTIVATE,
             ) == 0
             {
-                return Err("Fenstergröße konnte nicht geändert werden.".to_string());
+                return Err("Could not resize the window.".to_string());
             }
             std::thread::sleep(std::time::Duration::from_millis(8));
         }
