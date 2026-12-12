@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.26 — 2026-12-12
+
+- Windows: Ctrl+C+C no longer uses a system-wide low-level keyboard hook. The app now listens for clipboard changes (the official clipboard listener API) and triggers when another program writes the clipboard twice within the configured time while Ctrl is held. A global keyboard hook combined with clipboard access is a typical keylogger pattern and a likely reason for heuristic antivirus alerts.
+- Several clipboard writes from one Ctrl+C, a held Ctrl+C (key repeat) and the app's own clipboard writes do not trigger.
+
 ## 0.1.25 — 2026-12-12
 
 - PDF translation: since 0.1.24 the text-collecting pass checked unchanged browser-PDF lines against the replacement font. PDFs with characters that font lacks (for example Japanese browser PDFs) failed with “The local PDF font does not contain all characters of the target language.” Lines are now translated first, and only changed lines are rebuilt with the replacement font.

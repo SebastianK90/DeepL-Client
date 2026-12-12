@@ -1,11 +1,15 @@
-use super::DoubleCopy;
+//! Ctrl+C+C through the clipboard listener API: no system-wide keyboard hook.
+use super::DoubleClipboard;
 use std::{
     sync::{Mutex, OnceLock, mpsc},
     time::Instant,
 };
 use windows_sys::Win32::{
-    Foundation::{LPARAM, LRESULT, WPARAM},
-    System::LibraryLoader::GetModuleHandleW,
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    System::{
+        DataExchange::{AddClipboardFormatListener, GetClipboardOwner},
+        LibraryLoader::GetModuleHandleW,
+    },
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
@@ -14,70 +18,83 @@ use windows_sys::Win32::{
     },
 };
 
-static STATE: OnceLock<Mutex<(DoubleCopy, mpsc::SyncSender<()>)>> = OnceLock::new();
+static STATE: OnceLock<Mutex<(DoubleClipboard, mpsc::SyncSender<()>)>> = OnceLock::new();
 
-unsafe extern "system" fn callback(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code >= 0 {
-        let event = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
-        if event.flags & LLKHF_INJECTED == 0 {
-            let down = wparam as u32 == WM_KEYDOWN || wparam as u32 == WM_SYSKEYDOWN;
-            let up = wparam as u32 == WM_KEYUP || wparam as u32 == WM_SYSKEYUP;
-            if (down || up)
-                && let Some(state) = STATE.get()
-                && let Ok(mut state) = state.lock()
-            {
-                let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL as i32) } < 0;
-                let extra = [VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]
-                    .iter()
-                    .any(|key| unsafe { GetAsyncKeyState(*key as i32) } < 0);
-                if event.vkCode == VK_CONTROL as u32 || event.vkCode == 0xa2 || event.vkCode == 0xa3
-                {
-                    if up {
-                        state.0.reset();
-                    }
-                } else if state
-                    .0
-                    .event(event.vkCode == 0x43, down, ctrl && !extra, Instant::now())
-                {
-                    let _ = state.1.try_send(());
-                }
-            }
-        }
+/// Ctrl alone is held and the new clipboard content does not come from this app.
+fn ctrl_copy_by_other_app() -> bool {
+    let down = |key: u16| unsafe { GetAsyncKeyState(key as i32) } < 0;
+    if !down(VK_CONTROL) || [VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(down) {
+        return false;
     }
-    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+    let owner = unsafe { GetClipboardOwner() };
+    let mut process = 0;
+    if !owner.is_null() {
+        unsafe { GetWindowThreadProcessId(owner, &mut process) };
+    }
+    process != std::process::id()
+}
+
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if message == WM_CLIPBOARDUPDATE {
+        if let Some(state) = STATE.get()
+            && let Ok(mut state) = state.lock()
+            && state.0.update(ctrl_copy_by_other_app(), Instant::now())
+        {
+            let _ = state.1.try_send(());
+        }
+        return 0;
+    }
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
 }
 
 pub fn start(app: tauri::AppHandle, ms: u64) {
     let (tx, rx) = mpsc::sync_channel(1);
-    let _ = STATE.set(Mutex::new((DoubleCopy::new(ms), tx)));
-    let hook_app = app.clone();
+    let _ = STATE.set(Mutex::new((DoubleClipboard::new(ms), tx)));
+    let status_app = app.clone();
     std::thread::spawn(move || {
-        // Callback only updates a small state machine. Clipboard and UI run elsewhere.
-        let hook = unsafe {
-            SetWindowsHookExW(
-                WH_KEYBOARD_LL,
-                Some(callback),
-                GetModuleHandleW(std::ptr::null()),
+        let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+        let class = windows_sys::w!("DeepLClientClipboardListener");
+        let mut description: WNDCLASSW = unsafe { std::mem::zeroed() };
+        description.lpfnWndProc = Some(window_proc);
+        description.hInstance = instance;
+        description.lpszClassName = class;
+        // A message-only window: invisible, never in the taskbar or Alt+Tab.
+        let hwnd = unsafe {
+            RegisterClassW(&description);
+            CreateWindowExW(
                 0,
+                class,
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                std::ptr::null_mut(),
+                instance,
+                std::ptr::null(),
             )
         };
-        if hook.is_null() {
+        if hwnd.is_null() || unsafe { AddClipboardFormatListener(hwnd) } == 0 {
             crate::ui::set_hotkey_status(
-                &hook_app,
-                "The Windows keyboard hook could not be registered.",
+                &status_app,
+                "The Windows clipboard listener could not be registered.",
             );
             return;
         }
-        crate::ui::set_hotkey_status(&hook_app, &format!("Ctrl+C+C · {ms} ms (Windows)"));
+        crate::ui::set_hotkey_status(&status_app, &format!("Ctrl+C+C · {ms} ms (Windows)"));
         let mut message = unsafe { std::mem::zeroed() };
         while unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) } > 0 {
             unsafe {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
-        }
-        unsafe {
-            UnhookWindowsHookEx(hook);
         }
     });
     std::thread::spawn(move || {
