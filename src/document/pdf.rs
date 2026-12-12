@@ -1417,7 +1417,8 @@ mod tests {
             if text == "Berlin" {
                 link = (x, right);
             }
-            x = right + 3.;
+            // Wide enough to read as a space with any font metrics.
+            x = right + 5.;
         }
         let area = |bottom: f32, top: f32| {
             PdfRect::new(
