@@ -710,8 +710,13 @@ mod tests {
         let page = read.pages().get(0)?;
         let object = page.objects().get(0)?;
         let matrix = object.matrix()?;
+        // Windows fonts extract the spaces as no-break spaces.
         assert_eq!(
-            object.as_text_object().unwrap().text(),
+            object
+                .as_text_object()
+                .unwrap()
+                .text()
+                .replace('\u{a0}', " "),
             "Hello Hello Hello Hello Hello Hello"
         );
         // Rotated by 90°: b scales along the baseline, c across it.
