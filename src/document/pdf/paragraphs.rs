@@ -208,49 +208,114 @@ pub(super) fn rooms(pieces: &[Piece], paragraph: &Paragraph) -> Vec<f32> {
     rooms
 }
 
-/// The words of a translation and whether they are joined by spaces. Japanese, Chinese
-/// and Thai are written without spaces and may break between any two characters.
-pub(super) fn tokens(text: &str) -> (Vec<String>, bool) {
-    let unspaced = |c: char| matches!(c, '\u{0e00}'..='\u{0e7f}' | '\u{3000}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}');
-    if text.contains(char::is_whitespace) || !text.chars().any(unspaced) {
-        (text.split_whitespace().map(str::to_owned).collect(), true)
-    } else {
-        (text.chars().map(String::from).collect(), false)
-    }
+/// A piece of a translation set as one unit: a word, or the part of a word on one side
+/// of a style change (a bold name followed by a comma).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Token {
+    pub start: usize,
+    pub end: usize,
+    /// A space precedes it in the text.
+    pub spaced: bool,
+    /// A line may break before it.
+    pub breakable: bool,
+    /// The style range it belongs to, if any.
+    pub style: Option<usize>,
 }
 
-/// Sets the tokens into lines left to right at one scale for the whole paragraph: the
-/// largest scale, at most 1 and at least `min`, at which everything fits. Below `min`
-/// whatever is left goes on the last line. Returns the lines and the scale.
+/// Splits a translation into tokens: words, also cut where a style range begins or
+/// ends. Japanese, Chinese and Thai are written without spaces and may break between
+/// any two characters.
+pub(super) fn tokens(text: &str, styles: &[std::ops::Range<usize>]) -> Vec<Token> {
+    let unspaced = |c: char| matches!(c, '\u{0e00}'..='\u{0e7f}' | '\u{3000}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}');
+    let per_char = !text.contains(char::is_whitespace) && text.chars().any(unspaced);
+    let style = |at: usize| styles.iter().position(|r| r.contains(&at));
+    let mut out: Vec<Token> = Vec::new();
+    let mut space = false;
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            space = true;
+            continue;
+        }
+        let end = i + c.len_utf8();
+        let joins = out
+            .last()
+            .is_some_and(|last| last.end == i && !per_char && style(last.start) == style(i));
+        if joins {
+            out.last_mut().unwrap().end = end;
+        } else {
+            let first = out.is_empty();
+            out.push(Token {
+                start: i,
+                end,
+                spaced: space && !first,
+                breakable: !first && (space || per_char),
+                style: style(i),
+            });
+        }
+        space = false;
+    }
+    out
+}
+
+/// Sets tokens (each with its width and the width of the space before it) into lines
+/// left to right at one scale for the whole paragraph: the largest scale, at most 1 and
+/// at least `min`, at which everything fits. Below `min` whatever is left goes on the
+/// last line. Lines break only before breakable tokens. Returns the token range of each
+/// line and the scale.
 pub(super) fn fill(
-    tokens: &[String],
-    spaced: bool,
-    width: impl Fn(&str) -> f32,
+    tokens: &[Token],
+    width: &[f32],
+    space: &[f32],
     rooms: &[f32],
     min: f32,
-) -> (Vec<String>, f32) {
-    let set = |scale: f32| -> (Vec<String>, bool) {
-        let mut lines = vec![String::new(); rooms.len()];
-        let (mut line, mut fits) = (0, true);
-        for token in tokens {
+) -> (Vec<std::ops::Range<usize>>, f32) {
+    // Words: runs of tokens without a possible break inside.
+    let mut words: Vec<(std::ops::Range<usize>, f32)> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        let gap = if token.spaced { space[i] } else { 0. };
+        match words.last_mut() {
+            Some((range, w)) if !token.breakable => {
+                range.end = i + 1;
+                *w += gap + width[i];
+            }
+            _ => words.push((i..i + 1, width[i])),
+        }
+    }
+    let gap = |range: &std::ops::Range<usize>| {
+        if tokens[range.start].spaced {
+            space[range.start]
+        } else {
+            0.
+        }
+    };
+    let set = |scale: f32| -> (Vec<std::ops::Range<usize>>, bool) {
+        let mut lines: Vec<std::ops::Range<usize>> = vec![0..0; rooms.len()];
+        let (mut line, mut used, mut fits) = (0, 0f32, true);
+        let mut started = false;
+        for (range, w) in &words {
             loop {
-                let candidate = if lines[line].is_empty() || !spaced {
-                    format!("{}{token}", lines[line])
-                } else {
-                    format!("{} {token}", lines[line])
-                };
-                // An empty line takes a token even when it is too wide on its own.
-                if lines[line].is_empty() || width(&candidate) * scale <= rooms[line] {
-                    lines[line] = candidate;
-                    break;
-                }
-                // No line left: the rest runs past the last line.
-                if line + 1 == lines.len() {
-                    lines[line] = candidate;
-                    fits = false;
+                let next = if started { used + gap(range) + w } else { *w };
+                // An empty line takes a word even when it is too wide on its own.
+                if !started || next * scale <= rooms[line] || line + 1 == lines.len() {
+                    if next * scale > rooms[line] {
+                        fits = false;
+                    }
+                    if !started {
+                        lines[line] = range.start..range.start;
+                    }
+                    lines[line].end = range.end;
+                    used = next;
+                    started = true;
                     break;
                 }
                 line += 1;
+                started = false;
+            }
+        }
+
+        for (n, range) in lines.iter_mut().enumerate() {
+            if n > line {
+                *range = tokens.len()..tokens.len();
             }
         }
         (lines, fits)
@@ -271,6 +336,36 @@ pub(super) fn fill(
         }
     }
     (set(low).0, low)
+}
+
+/// Where a styled part of the original (a bold name, a link) is in the translation:
+/// the first of `candidates` found as whole words, case-insensitive, outside `taken`.
+pub(super) fn find(
+    text: &str,
+    candidates: &[String],
+    taken: &[std::ops::Range<usize>],
+) -> Option<std::ops::Range<usize>> {
+    let lower = text.to_lowercase();
+    // Lowercasing can change byte lengths; then positions would not match the text.
+    if lower.len() != text.len() {
+        return None;
+    }
+    for candidate in candidates {
+        let needle = candidate.trim().to_lowercase();
+        if needle.is_empty() {
+            continue;
+        }
+        for (start, _) in lower.match_indices(&needle) {
+            let end = start + needle.len();
+            let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
+            let whole =
+                edge(lower[..start].chars().next_back()) && edge(lower[end..].chars().next());
+            if whole && !taken.iter().any(|r| r.start < end && start < r.end) {
+                return Some(start..end);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -416,31 +511,72 @@ mod tests {
     }
     #[test]
     fn paragraphs_are_set_at_one_scale_and_keep_every_word() {
-        let width = |text: &str| text.chars().count() as f32 * 5.;
-        let (words, spaced) = tokens("jeden dwa trzy cztery pięć sześć siedem osiem");
-        assert!(spaced);
+        let text = "jeden dwa trzy cztery pięć sześć siedem osiem";
+        let tokens = tokens(text, &[]);
+        let width: Vec<f32> = tokens
+            .iter()
+            .map(|t| text[t.start..t.end].chars().count() as f32 * 5.)
+            .collect();
+        let space = vec![5.; tokens.len()];
+        let line = |r: &std::ops::Range<usize>| {
+            r.clone()
+                .map(|i| text[tokens[i].start..tokens[i].end].to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let size = |r: &std::ops::Range<usize>| line(r).chars().count() as f32 * 5.;
+        let all = |lines: &[std::ops::Range<usize>]| {
+            lines
+                .iter()
+                .map(line)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         // Fits at full size: lines filled left to right, the last one stays short.
-        let (lines, scale) = fill(&words, spaced, width, &[100., 100., 100.], 0.3);
-        assert_eq!(scale, 1.);
-        assert_eq!(lines.join(" "), words.join(" "));
-        assert!(lines.iter().all(|line| width(line) <= 100.), "{lines:?}");
+        let (lines, scale) = fill(&tokens, &width, &space, &[100., 100., 100.], 0.3);
+        assert_eq!((scale, all(&lines).as_str()), (1., text));
+        assert!(lines.iter().all(|l| size(l) <= 100.), "{lines:?}");
         // Too long for two lines: one smaller scale for all, every line within its room.
-        let (lines, scale) = fill(&words, spaced, width, &[100., 60.], 0.3);
+        let (lines, scale) = fill(&tokens, &width, &space, &[100., 60.], 0.3);
         assert!((0.3..1.).contains(&scale), "{scale}");
-        assert_eq!(lines.join(" "), words.join(" "));
+        assert_eq!(all(&lines), text);
         assert!(
             lines
                 .iter()
                 .zip([100., 60.])
-                .all(|(l, r)| width(l) * scale <= r)
+                .all(|(l, r)| size(l) * scale <= r)
         );
         // Even the smallest scale is too large: the rest goes on the last line.
-        let (lines, scale) = fill(&words, spaced, width, &[20.], 0.3);
-        assert_eq!((lines.len(), scale), (1, 0.3));
-        assert_eq!(lines[0], words.join(" "));
-        // Scripts without spaces break between characters; one word stays one token.
-        let (chars, spaced) = tokens("日本語の文章です");
-        assert!(!spaced && chars.len() == 8);
-        assert_eq!(tokens("tak"), (vec!["tak".to_string()], true));
+        let (lines, scale) = fill(&tokens, &width, &space, &[20.], 0.3);
+        assert_eq!((lines.len(), scale, all(&lines).as_str()), (1, 0.3, text));
+        // Scripts without spaces break between characters.
+        assert_eq!(super::tokens("日本語の文章です", &[]).len(), 8);
+        assert_eq!(super::tokens("tak", &[]).len(), 1);
+    }
+    #[test]
+    fn styled_parts_are_found_and_split_off_their_punctuation() {
+        let text = "Partia Frontu Ludowego Azerbejdżanu, (azer. Azərbaycan Xalq) jest partią.";
+        let bold = find(
+            text,
+            &[
+                "Front Ludowy".into(),
+                "partia frontu ludowego azerbejdżanu".into(),
+            ],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(&text[bold.clone()], "Partia Frontu Ludowego Azerbejdżanu");
+        // Whole words only, and not twice.
+        assert_eq!(find(text, &["parti".into()], &[]), None);
+        assert_eq!(find(text, &["Partia Frontu".into()], std::slice::from_ref(&bold)), None);
+        let tokens = tokens(text, &[bold]);
+        let comma = tokens
+            .iter()
+            .find(|t| &text[t.start..t.end] == ",")
+            .unwrap();
+        assert!(!comma.breakable && !comma.spaced && comma.style.is_none());
+        assert_eq!(tokens[3].style, Some(0));
+        assert!(tokens[1].spaced && tokens[1].breakable);
     }
 }

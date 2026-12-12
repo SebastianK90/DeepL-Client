@@ -271,8 +271,30 @@ pub fn translate_cancellable(
                 .map(|i| vec![vec![i]]),
         );
         let all: Vec<_> = places.iter().map(|p| p.piece.clone()).collect();
+        // The unit holding most of a group's characters gives the paragraph its style.
+        let main_unit = |group: &[Vec<usize>]| {
+            let mut weight = std::collections::HashMap::new();
+            for &i in group.iter().flatten() {
+                *weight.entry(places[i].unit).or_insert(0) += places[i].span.text.len();
+            }
+            weight
+                .into_iter()
+                .max_by_key(|&(unit, w)| (w, std::cmp::Reverse(unit)))
+                .unwrap()
+                .0
+        };
+        let look = |u: usize| {
+            let f = styles[u].fill;
+            (
+                &styles[u].local_font,
+                [f.red(), f.green(), f.blue(), f.alpha()],
+            )
+        };
         // Per group: the translation, or None when nothing changes.
         let mut replaced: Vec<Option<String>> = Vec::with_capacity(groups.len());
+        // Per group: parts in another font or color (bold, italic, links), each with its
+        // unit and the texts to look for in the translation.
+        let mut styled: Vec<Vec<(usize, Vec<String>)>> = Vec::with_capacity(groups.len());
         for group in &groups {
             check()?;
             let source = paragraphs::text(&all, group);
@@ -282,6 +304,7 @@ pub fn translate_cancellable(
             } else {
                 layout::translatable(&source, false)
             };
+            styled.push(Vec::new());
             if !translatable {
                 replaced.push(None);
                 continue;
@@ -296,6 +319,52 @@ pub fn translate_cancellable(
             if translated == source {
                 replaced.push(None);
                 continue;
+            }
+            if !single {
+                let main = look(main_unit(group));
+                // Runs of consecutive pieces sharing one look other than the paragraph's.
+                let mut runs: Vec<(usize, String, usize)> = Vec::new();
+                let mut previous: Option<usize> = None;
+                for line in group {
+                    for &i in line {
+                        let unit = places[i].unit;
+                        let continues = previous.is_some_and(|p| {
+                            look(places[p].unit) == look(unit)
+                                && runs.last().is_some_and(|r| r.2 == p)
+                        });
+                        if look(unit) != main {
+                            if continues {
+                                let run = runs.last_mut().unwrap();
+                                let p = &all[run.2];
+                                if all[i].y != p.y || all[i].x - p.right > 0.18 * all[i].size {
+                                    run.1.push(' ');
+                                }
+                                run.1.push_str(&all[i].text);
+                                run.2 = i;
+                            } else {
+                                runs.push((unit, all[i].text.clone(), i));
+                            }
+                        }
+                        previous = Some(i);
+                    }
+                }
+                for (unit, text, _) in runs {
+                    let text = text.trim().to_owned();
+                    if !text.chars().any(char::is_alphabetic) || text == source {
+                        continue;
+                    }
+                    let mut candidates = Vec::new();
+                    if layout::translatable(&text, false) {
+                        let own = translator(&text)?;
+                        check()?;
+                        if !own.trim().is_empty() && own.len() <= super::MAX_TRANSLATION_BYTES {
+                            candidates.push(own);
+                        }
+                    }
+                    // Names often stay as they are.
+                    candidates.push(text);
+                    styled.last_mut().unwrap().push((unit, candidates));
+                }
             }
             replaced.push(Some(translated));
         }
@@ -393,12 +462,7 @@ pub fn translate_cancellable(
             }
             for &g in &anchored[u] {
                 let group = &groups[g];
-                // The style of the unit holding most of the group's characters.
-                let mut weight = std::collections::HashMap::new();
-                for &i in group.iter().flatten() {
-                    *weight.entry(places[i].unit).or_insert(0) += places[i].span.text.len();
-                }
-                let main = &styles[*weight.iter().max_by_key(|(_, w)| **w).unwrap().0];
+                let main = &styles[main_unit(group)];
                 let translated = replaced[g].as_deref().unwrap();
                 if group.len() == 1 && group[0].len() == 1 {
                     let first = &places[group[0][0]];
@@ -414,38 +478,109 @@ pub fn translate_cancellable(
                     )?);
                     continue;
                 }
+                // The styled parts found in the translation, in a font that has their glyphs.
+                let mut faces = std::collections::HashMap::new();
+                for path in std::iter::once(&main.local_font)
+                    .chain(styled[g].iter().map(|(u, _)| &styles[*u].local_font))
+                {
+                    if !faces.contains_key(path) {
+                        let face = ttf_parser::Face::parse(&fonts[path].1, 0)
+                            .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
+                        faces.insert(path.clone(), face);
+                    }
+                }
+                let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+                let mut range_units = Vec::new();
+                for (unit, candidates) in &styled[g] {
+                    let face = &faces[&styles[*unit].local_font];
+                    if let Some(range) = paragraphs::find(translated, candidates, &ranges)
+                        && translated[range.clone()]
+                            .chars()
+                            .all(|c| c.is_whitespace() || face.glyph_index(c).is_some())
+                    {
+                        ranges.push(range);
+                        range_units.push(*unit);
+                    }
+                }
+                let style_of = |token: &paragraphs::Token| {
+                    token.style.map_or(main, |s| &styles[range_units[s]])
+                };
                 // Set the paragraph like a text editor: measured words, lines filled left
                 // to right, one scale for all lines so they look alike.
-                let (_, data) = &fonts[&main.local_font];
-                let face = ttf_parser::Face::parse(data, 0)
-                    .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
-                let em = main.size.value * main.matrix.a() / f32::from(face.units_per_em());
-                let width = |text: &str| -> f32 {
+                let measure = |style: &Style, text: &str| -> f32 {
+                    let face = &faces[&style.local_font];
+                    let em = style.size.value * style.matrix.a() / f32::from(face.units_per_em());
                     text.chars()
                         .filter_map(|c| face.glyph_index(c))
                         .filter_map(|glyph| face.glyph_hor_advance(glyph))
                         .map(|advance| f32::from(advance) * em)
                         .sum()
                 };
+                let tokens = paragraphs::tokens(translated, &ranges);
+                let width: Vec<f32> = tokens
+                    .iter()
+                    .map(|t| measure(style_of(t), &translated[t.start..t.end]))
+                    .collect();
+                let space: Vec<f32> = tokens.iter().map(|t| measure(style_of(t), " ")).collect();
                 let rooms = paragraphs::rooms(&all, group);
-                let (words, spaced) = paragraphs::tokens(translated);
                 // 26 % is the smallest size the single-line rule reaches (75 % x 35 %).
-                let (lines, scale) = paragraphs::fill(&words, spaced, width, &rooms, 0.26);
-                for (line, text) in group.iter().zip(lines) {
-                    if text.is_empty() {
-                        continue;
-                    }
+                let (lines, scale) = paragraphs::fill(&tokens, &width, &space, &rooms, 0.26);
+                for (line, range) in group.iter().zip(lines) {
                     let first = &places[line[0]];
-                    objects.push(make(
-                        &document,
-                        &fonts,
-                        main,
-                        &text,
-                        true,
-                        (first.piece.x, first.piece.y),
-                        0.,
-                        Some(scale),
-                    )?);
+                    let mut x = first.piece.x;
+                    // Consecutive tokens of one style form one text object.
+                    let mut segment: Option<(usize, f32, String)> = None;
+                    for i in range {
+                        let token = &tokens[i];
+                        let gap = if token.spaced && segment.is_some() {
+                            space[i]
+                        } else {
+                            0.
+                        };
+                        let key = token.style.map_or(usize::MAX, |s| range_units[s]);
+                        match &mut segment {
+                            Some((k, _, text)) if *k == key => {
+                                if gap > 0. {
+                                    text.push(' ');
+                                }
+                            }
+                            _ => {
+                                if let Some((k, start, text)) = segment.take() {
+                                    let style = if k == usize::MAX { main } else { &styles[k] };
+                                    objects.push(make(
+                                        &document,
+                                        &fonts,
+                                        style,
+                                        &text,
+                                        true,
+                                        (start, first.piece.y),
+                                        0.,
+                                        Some(scale),
+                                    )?);
+                                }
+                                segment = Some((key, x + gap * scale, String::new()));
+                            }
+                        }
+                        segment
+                            .as_mut()
+                            .unwrap()
+                            .2
+                            .push_str(&translated[token.start..token.end]);
+                        x += (gap + width[i]) * scale;
+                    }
+                    if let Some((k, start, text)) = segment {
+                        let style = if k == usize::MAX { main } else { &styles[k] };
+                        objects.push(make(
+                            &document,
+                            &fonts,
+                            style,
+                            &text,
+                            true,
+                            (start, first.piece.y),
+                            0.,
+                            Some(scale),
+                        )?);
+                    }
                 }
             }
             for &member in style.members.iter().rev() {
