@@ -386,6 +386,15 @@ messages.push(
 );
 messages.push(
 // Backend messages: the Rust code reports them in English (column 2).
+["Unbekanntes Theme.", "Unknown theme.", "Neznámý motiv.", "Thème inconnu.", "不明なテーマです。", "Tema sconosciuto."],
+["PDF-Prozess fehlgeschlagen.", "The PDF process failed.", "Proces PDF selhal.", "Le processus PDF a échoué.", "PDF プロセスが失敗しました。", "Il processo PDF non è riuscito."],
+["Dokumentverarbeitung fehlgeschlagen.", "Document processing failed.", "Zpracování dokumentu selhalo.", "Le traitement du document a échoué.", "ドキュメントの処理に失敗しました。", "L’elaborazione del documento non è riuscita."],
+["OCR-Sprachdaten fehlen im AppImage.", "OCR language data is missing from the AppImage.", "V AppImage chybí jazyková data OCR.", "Les données de langue OCR manquent dans l’AppImage.", "AppImage に OCR の言語データがありません。", "Nell’AppImage mancano i dati linguistici OCR."],
+["Zu viele Bestandteile im Dokument.", "Too many parts in the document.", "Dokument obsahuje příliš mnoho částí.", "Le document contient trop de parties.", "ドキュメントのパーツが多すぎます。", "Il documento contiene troppe parti."],
+["Zu viele XML-Knoten im Dokument.", "Too many XML nodes in the document.", "Dokument obsahuje příliš mnoho uzlů XML.", "Le document contient trop de nœuds XML.", "ドキュメントの XML ノードが多すぎます。", "Il documento contiene troppi nodi XML."],
+["XML zu tief verschachtelt.", "XML is nested too deeply.", "XML je vnořené příliš hluboko.", "Le XML est imbriqué trop profondément.", "XML の入れ子が深すぎます。", "L’XML è annidato troppo in profondità."],
+["Kein fertiges Dokument.", "No finished document.", "Žádný hotový dokument.", "Aucun document terminé.", "完成したドキュメントがありません。", "Nessun documento completato."],
+["Kein Speicherort erhalten.", "No save location received.", "Nebylo získáno umístění pro uložení.", "Aucun emplacement d’enregistrement reçu.", "保存場所を受け取れませんでした。", "Nessuna posizione di salvataggio ricevuta."],
 ["Aufnahme nicht mehr aktuell.", "Capture is no longer current.", "Snímek již není aktuální.", "La capture n’est plus à jour.", "キャプチャはもう最新ではありません。", "L’acquisizione non è più attuale."],
 ["Aufnahme nicht verfügbar.", "Capture unavailable.", "Snímek není dostupný.", "Capture indisponible.", "キャプチャを利用できません。", "Acquisizione non disponibile."],
 ["Ausgabe zu groß.", "Output too large.", "Výstup je příliš velký.", "Sortie trop volumineuse.", "出力が大きすぎます。", "Output troppo grande."],

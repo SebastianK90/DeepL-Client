@@ -118,7 +118,7 @@ pub async fn translate_document(
     };
     request.validate()?;
     if encoded.len() > crate::document::MAX_BYTES.div_ceil(3) * 4 {
-        return Err("Maximal 32 MB pro Dokument.".into());
+        return Err("Up to 32 MB per document.".into());
     }
     let name = PathBuf::from(&name)
         .file_name()
@@ -256,7 +256,7 @@ pub async fn translate_document(
         })
     })
     .await
-    .map_err(|_| "Dokumentverarbeitung fehlgeschlagen.".to_string())
+    .map_err(|_| "Document processing failed.".to_string())
     .and_then(|r| r.map_err(|e| format!("{e:#}")))
 }
 
@@ -272,7 +272,7 @@ pub async fn save_document(
     let (name, bytes) = {
         let jobs = app.state::<Jobs>();
         let output = lock(&jobs.output)?;
-        let (stored, name, bytes) = output.as_ref().ok_or("Kein fertiges Dokument.")?;
+        let (stored, name, bytes) = output.as_ref().ok_or("No finished document.")?;
         if *stored != id {
             return Err("Document is no longer current.".into());
         }
@@ -323,7 +323,7 @@ fn choose_download(destination: &mut std::path::PathBuf, owner: &tauri::Window) 
     for (out, c) in filename.iter_mut().take(32767).zip(name.encode_utf16()) {
         *out = c;
     }
-    let filter: Vec<u16> = "Dateien\0*.*\0\0".encode_utf16().collect();
+    let filter: Vec<u16> = "All files\0*.*\0\0".encode_utf16().collect();
     let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     dialog.hwndOwner = owner
         .hwnd()
@@ -349,7 +349,7 @@ async fn choose_download_portal(name: &str) -> Result<Option<PathBuf>, String> {
     use ashpd::desktop::{ResponseError, file_chooser::SelectedFiles};
     let response = async {
         SelectedFiles::save_file()
-            .title("Dokument speichern")
+            .title("Save document")
             .current_name(name)
             .modal(true)
             .send()
@@ -359,7 +359,7 @@ async fn choose_download_portal(name: &str) -> Result<Option<PathBuf>, String> {
     .await;
     match response {
         Ok(files) => {
-            let uri = files.uris().first().ok_or("Kein Speicherort erhalten.")?;
+            let uri = files.uris().first().ok_or("No save location received.")?;
             let path = tauri::Url::parse(uri.as_str())
                 .map_err(|_| "Invalid local save location.")?
                 .to_file_path()
@@ -434,7 +434,7 @@ mod deadline_tests {
                 .unwrap()
                 .unwrap_err()
                 .to_string()
-                .contains("Zeitlimit")
+                .contains("timed out")
         );
     }
 }

@@ -23,7 +23,7 @@ fn worker() -> &'static mpsc::Sender<Command> {
                         let result = clipboard
                             .as_mut()
                             .context("Clipboard unavailable")
-                            .and_then(|c| c.get_text().context("Kein Text in der Zwischenablage"));
+                            .and_then(|c| c.get_text().context("No text in the clipboard"));
                         let _ = reply.send(result);
                     }
                     #[cfg(target_os = "linux")]
@@ -39,7 +39,7 @@ fn worker() -> &'static mpsc::Sender<Command> {
                         let result = clipboard
                             .as_mut()
                             .context("Clipboard unavailable")
-                            .and_then(|c| c.set_text(text).context("Kopieren fehlgeschlagen"));
+                            .and_then(|c| c.set_text(text).context("Copy failed"));
                         let _ = reply.send(result);
                     }
                 }

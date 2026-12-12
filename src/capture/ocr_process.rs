@@ -87,7 +87,7 @@ pub(super) fn run(
                     status = worker.0.try_wait()?;
                 }
                 if let Some(status) = status {
-                    ensure!(status.success(), "Bilderkennung fehlgeschlagen.");
+                    ensure!(status.success(), "Image recognition failed.");
                     if written && let Some(bytes) = output.take() {
                         return Ok(bytes);
                     }
@@ -139,7 +139,7 @@ mod tests {
             Duration::from_millis(100),
             1024,
         );
-        assert!(result.unwrap_err().to_string().contains("Zeitlimit"));
+        assert!(result.unwrap_err().to_string().contains("timed out"));
         assert!(start.elapsed() < Duration::from_secs(3));
     }
     #[test]

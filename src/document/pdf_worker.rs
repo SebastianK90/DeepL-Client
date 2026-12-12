@@ -221,7 +221,7 @@ fn run(
                             loop {
                                 check()?;
                                 if let Some(status) = worker.finished()? {
-                                    ensure!(status.success(), "PDF-Prozess fehlgeschlagen.");
+                                    ensure!(status.success(), "The PDF process failed.");
                                     return Ok(bytes);
                                 }
                                 ensure!(
@@ -333,7 +333,7 @@ mod tests {
             &mut || Ok(()),
             Duration::from_millis(150),
         );
-        assert!(result.unwrap_err().to_string().contains("Zeitlimit"));
+        assert!(result.unwrap_err().to_string().contains("timed out"));
         assert!(start.elapsed() < Duration::from_secs(3));
     }
     #[test]

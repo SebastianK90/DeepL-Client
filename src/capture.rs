@@ -145,7 +145,7 @@ pub async fn recognize_image(
         read_image_text(&bytes, &language).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|_| "Bilderkennung fehlgeschlagen.".to_string())?
+    .map_err(|_| "Image recognition failed.".to_string())?
 }
 #[cfg(target_os = "windows")]
 fn read_image_text(bytes: &[u8], language: &str) -> Result<String> {
@@ -202,7 +202,7 @@ fn read_image_text(bytes: &[u8], language: &str) -> Result<String> {
     if let Some((_, data)) = &bundled {
         anyhow::ensure!(
             data.join(format!("{lang}.traineddata")).is_file(),
-            "OCR-Sprachdaten fehlen im AppImage."
+            "OCR language data is missing from the AppImage."
         );
         command.arg("--tessdata-dir").arg(data);
     }
@@ -274,7 +274,7 @@ pub async fn capture_screenshot(
         let Some(bytes) = portal::snapshot().await.map_err(|e| e.to_string())? else {
             return Ok(None);
         };
-        let hint = hint.unwrap_or_else(|| "Bereich ziehen · Esc zum Abbrechen".into());
+        let hint = hint.unwrap_or_else(|| "Drag an area · Esc to cancel".into());
         let Some(bytes) = area::select(window.app_handle().clone(), bytes, hint)
             .await
             .map_err(|e| e.to_string())?
@@ -301,12 +301,11 @@ pub async fn capture_screenshot(
             let _permit = permit;
             windows_capture(
                 &language,
-                hint.as_deref()
-                    .unwrap_or("Bereich ziehen · Esc zum Abbrechen"),
+                hint.as_deref().unwrap_or("Drag an area · Esc to cancel"),
             )
         })
         .await
-        .map_err(|_| "Screenshot-Erfassung fehlgeschlagen.".to_string())?
+        .map_err(|_| "Screenshot capture failed.".to_string())?
         .map_err(|e| e.to_string())
     }
 }
@@ -386,9 +385,9 @@ fn recognize_bitmap(
     let engine = ocr_language(language).and_then(|code|Language::CreateLanguage(&code.into()).ok()).and_then(|lang|OcrEngine::TryCreateFromLanguage(&lang).ok()).or_else(||OcrEngine::TryCreateFromUserProfileLanguages().ok()).context("No Windows OCR language is installed. Please install a Windows language pack with text recognition.")?;
     let recognized = engine
         .RecognizeAsync(&bitmap)
-        .context("Windows-Texterkennung fehlgeschlagen.")?
+        .context("Windows text recognition failed.")?
         .join()
-        .context("Windows-Texterkennung fehlgeschlagen.")?;
+        .context("Windows text recognition failed.")?;
     let mut lines = Vec::new();
     for line in recognized.Lines()? {
         lines.push(line.Text()?.to_string_lossy());

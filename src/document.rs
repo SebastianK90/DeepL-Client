@@ -76,7 +76,7 @@ pub fn translate_cancellable(
     check: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<u8>> {
     check()?;
-    ensure!(bytes.len() <= MAX_BYTES, "Maximal 32 MB pro Dokument.");
+    ensure!(bytes.len() <= MAX_BYTES, "Up to 32 MB per document.");
     match extension {
         "pdf" => pdf_worker::translate(bytes, translator, check),
         "docx" | "pptx" => office(bytes, extension, &mut translator, check),
@@ -93,10 +93,7 @@ fn office(
     let budget = Budget::new();
     budget.charge(bytes.len())?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-    ensure!(
-        archive.len() <= 10_000,
-        "Zu viele Bestandteile im Dokument."
-    );
+    ensure!(archive.len() <= 10_000, "Too many parts in the document.");
     let required = if ext == "docx" {
         "word/document.xml"
     } else {
@@ -243,11 +240,14 @@ fn xml_limited(
         let event = scan.read_event()?;
         *nodes += 1;
         budget.charge(128)?;
-        ensure!(*nodes <= MAX_XML_NODES, "Zu viele XML-Knoten im Dokument.");
+        ensure!(
+            *nodes <= MAX_XML_NODES,
+            "Too many XML nodes in the document."
+        );
         match event {
             Event::Start(_) => {
                 depth += 1;
-                ensure!(depth <= MAX_XML_DEPTH, "XML zu tief verschachtelt.");
+                ensure!(depth <= MAX_XML_DEPTH, "XML is nested too deeply.");
             }
             Event::End(_) => {
                 depth = depth.saturating_sub(1);
@@ -487,7 +487,7 @@ mod tests {
     fn rejects_excessive_xml_nodes_in_skipped_style() {
         let source = format!("<w:rPr>{}</w:rPr>", "<x/>".repeat(MAX_XML_NODES));
         let result = xml(source.as_bytes(), &mut |_| unreachable!());
-        assert!(result.unwrap_err().to_string().contains("XML-Knoten"));
+        assert!(result.unwrap_err().to_string().contains("XML nodes"));
     }
     #[test]
     fn aggregate_budget_rejects_many_small_translations_incrementally() {

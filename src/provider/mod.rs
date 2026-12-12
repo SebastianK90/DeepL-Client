@@ -43,7 +43,7 @@ pub fn status_message(status: u16) -> &'static str {
     match status {
         400 => "Request rejected. Check the language and text.",
         401 | 403 => "Access denied. Check your API key or try again later.",
-        413 => "Text zu lang.",
+        413 => "Text too long.",
         429 => "Too many requests. Please try again later.",
         451 => "Service unavailable in this region.",
         456 => "Text processing quota exhausted.",

@@ -33,12 +33,12 @@ impl Region {
 pub fn buffer_len(width: i32, height: i32) -> Result<usize> {
     ensure!(
         width > 0 && height > 0 && width <= 30000 && height <= 30000,
-        "Screenshot-Erfassung fehlgeschlagen."
+        "Screenshot capture failed."
     );
     let pixels = (width as usize)
         .checked_mul(height as usize)
         .filter(|p| *p <= 64 * 1024 * 1024)
-        .ok_or_else(|| anyhow::anyhow!("Screenshot-Erfassung fehlgeschlagen."))?;
+        .ok_or_else(|| anyhow::anyhow!("Screenshot capture failed."))?;
     Ok(pixels * 4)
 }
 pub fn crop(

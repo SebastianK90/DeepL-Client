@@ -83,7 +83,7 @@ pub fn select(hint: &str) -> Result<Option<arboard::ImageData<'static>>> {
         };
         ensure!(
             RegisterClassW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS,
-            "Screenshot-Erfassung fehlgeschlagen."
+            "Screenshot capture failed."
         );
         let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
         let handle = CreateWindowExW(
@@ -100,7 +100,7 @@ pub fn select(hint: &str) -> Result<Option<arboard::ImageData<'static>>> {
             instance,
             (&mut *state as *mut Selection).cast(),
         );
-        ensure!(!handle.is_null(), "Screenshot-Erfassung fehlgeschlagen.");
+        ensure!(!handle.is_null(), "Screenshot capture failed.");
         let _window = Window(handle);
         ShowWindow(handle, SW_SHOW);
         SetForegroundWindow(handle);
@@ -117,7 +117,7 @@ pub fn select(hint: &str) -> Result<Option<arboard::ImageData<'static>>> {
             if status == 0 {
                 break;
             }
-            ensure!(status != -1, "Screenshot-Erfassung fehlgeschlagen.");
+            ensure!(status != -1, "Screenshot capture failed.");
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -138,14 +138,14 @@ unsafe fn snapshot() -> Result<Desktop> {
         );
         let length = buffer_len(width, height)?;
         let screen = GetDC(null_mut());
-        ensure!(!screen.is_null(), "Screenshot-Erfassung fehlgeschlagen.");
+        ensure!(!screen.is_null(), "Screenshot capture failed.");
         let memory = CreateCompatibleDC(screen);
         let bitmap = CreateCompatibleBitmap(screen, width, height);
         // All handles are released on every path, including allocation/read errors.
         let result = (|| -> Result<Vec<u8>> {
             ensure!(
                 !memory.is_null() && !bitmap.is_null(),
-                "Screenshot-Erfassung fehlgeschlagen."
+                "Screenshot capture failed."
             );
             let previous = SelectObject(memory, bitmap);
             let copied = BitBlt(
@@ -160,7 +160,7 @@ unsafe fn snapshot() -> Result<Desktop> {
                 SRCCOPY | CAPTUREBLT,
             );
             SelectObject(memory, previous);
-            ensure!(copied != 0, "Screenshot-Erfassung fehlgeschlagen.");
+            ensure!(copied != 0, "Screenshot capture failed.");
             let mut pixels = vec![0; length];
             let mut info = bitmap_info(width, height);
             ensure!(
@@ -173,7 +173,7 @@ unsafe fn snapshot() -> Result<Desktop> {
                     &mut info,
                     DIB_RGB_COLORS
                 ) == height,
-                "Screenshot-Erfassung fehlgeschlagen."
+                "Screenshot capture failed."
             );
             Ok(pixels)
         })();

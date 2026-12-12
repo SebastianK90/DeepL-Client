@@ -34,7 +34,7 @@ impl QuickSession {
         let (_, result, _) = self
             .result
             .as_ref()
-            .ok_or("Kein aktuelles Ergebnis zum Ersetzen vorhanden.")?;
+            .ok_or("There is no current result to replace the selection with.")?;
         if displayed != result.text {
             return Err("The displayed result is no longer current.");
         }

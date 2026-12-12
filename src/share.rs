@@ -22,10 +22,7 @@ pub const fn supported() -> bool {
     cfg!(any(target_os = "windows", target_os = "linux"))
 }
 fn validate(text: &str) -> Result<()> {
-    ensure!(
-        !text.trim().is_empty(),
-        "Kein Ergebnis zum Teilen vorhanden."
-    );
+    ensure!(!text.trim().is_empty(), "No result is available to share.");
     ensure!(
         text.chars().count() <= 100_000,
         "The text is too long to share."
@@ -85,8 +82,7 @@ pub async fn share_text(
     }
     validate(&text).map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || {
-        crate::clipboard::write_text(text.clone())
-            .map_err(|_| "Kopieren fehlgeschlagen".to_string())?;
+        crate::clipboard::write_text(text.clone()).map_err(|_| "Copy failed".to_string())?;
         let mut draft = plan(target, &text, desktop_available(target));
         if open_external(&draft.url).is_err() {
             if !draft.desktop {

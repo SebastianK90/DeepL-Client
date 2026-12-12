@@ -158,7 +158,7 @@ impl Config {
         );
         anyhow::ensure!(
             ["light", "dark", "system"].contains(&self.theme.as_str()),
-            "Unbekanntes Theme."
+            "Unknown theme."
         );
         anyhow::ensure!(
             super::LANGUAGES.contains(&self.source.as_str()),
