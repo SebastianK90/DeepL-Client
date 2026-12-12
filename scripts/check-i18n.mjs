@@ -6,16 +6,16 @@ for(const row of messages){assert.equal(row.length,6,row[0]);assert(!keys.has(ro
  const placeholders=s=>[...s.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort();for(const value of row)assert.deepEqual(placeholders(value),placeholders(row[0]),row[0]);}
 globalThis.document={documentElement:{lang:'',style:{setProperty(){}}}};
 for(const locale of Object.keys(locales)){applyLocale(locale);assert(!t('Bitte noch {seconds} Sekunden warten.',{seconds:12}).includes('{'));assert(localizedError('HTTP 429: Zu viele Anfragen. Bitte später erneut versuchen.').startsWith('HTTP 429: '));assert.equal(localizedError('Keine männliche Edge-Stimme für de-DE verfügbar.'),t('Keine männliche Edge-Stimme für {locale} verfügbar.',{locale:'de-DE'}));}
-const pdfFitError='Die Übersetzung passt nicht lesbar in das ursprüngliche PDF-Textfeld.';
-const pdfFitMessages={
- de:pdfFitError,
- en:'The translation cannot fit legibly into the original PDF text field.',
- cs:'Překlad se do původního textového pole PDF nevejde v čitelné podobě.',
- fr:'La traduction ne tient pas de manière lisible dans le champ de texte PDF d’origine.',
- ja:'翻訳文を元の PDF テキスト領域に読みやすく収めることができません。',
- it:'La traduzione non entra in modo leggibile nel campo di testo PDF originale.'
+const pdfError='Empty PDF translation.';
+const pdfMessages={
+ de:'Leere PDF-Übersetzung.',
+ en:pdfError,
+ cs:'Prázdný překlad PDF.',
+ fr:'Traduction PDF vide.',
+ ja:'PDF の翻訳が空です。',
+ it:'Traduzione PDF vuota.'
 };
-for(const [locale,expected] of Object.entries(pdfFitMessages)){applyLocale(locale);assert.equal(localizedError(pdfFitError),expected,`PDF fit error must use ${locale}`);}
+for(const [locale,expected] of Object.entries(pdfMessages)){applyLocale(locale);assert.equal(localizedError(pdfError),expected,`PDF error must use ${locale}`);}
 // The backend reports errors in English; every UI language must still get its own text.
 applyLocale('de');
 assert.equal(localizedError('Document translation cancelled.'),'Dokumentübersetzung abgebrochen.');

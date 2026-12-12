@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.25 — 2026-12-12
+
+- PDF translation: since 0.1.24 the text-collecting pass checked unchanged browser-PDF lines against the replacement font. PDFs with characters that font lacks (for example Japanese browser PDFs) failed with “The local PDF font does not contain all characters of the target language.” Lines are now translated first, and only changed lines are rebuilt with the replacement font.
+- Single and batched DeepL API requests share one request body, so they always use the same options.
+- Removed the translation of an error message that no longer exists.
+
 ## 0.1.24 — 2026-12-12
 
 - Document translation is much faster: the app first collects all texts and then sends them in batches. With the DeepL API that is up to 50 texts per request (the test page: about 6 requests instead of 265); in web mode several short lines share one 1,500-character request.

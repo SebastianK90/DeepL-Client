@@ -208,12 +208,14 @@ pub fn translate_cancellable(
             let (token, data) = &fonts[&font_path(&font.name(), bold, font.is_italic())?];
             let face = ttf_parser::Face::parse(data, 0)
                 .map_err(|_| anyhow::anyhow!("Invalid PDF font."))?;
-            let mut replacements = Vec::new();
-            let mut changed = false;
-            for span in spans {
+            // Translate the whole unit first: an unchanged unit (such as the collecting
+            // pass) keeps its original objects and never needs the replacement font.
+            let mut translations = Vec::with_capacity(spans.len());
+            for span in &spans {
                 check()?;
                 let translate_span = layout::translatable(&span.text, table_codes);
                 let translated = if translate_span {
+                    count += 1;
                     translator(&span.text)?
                 } else {
                     span.text.clone()
@@ -223,9 +225,18 @@ pub fn translate_cancellable(
                     translated.len() <= super::MAX_TRANSLATION_BYTES,
                     "Document too large."
                 );
-                let changed_span = translated != span.text;
-                changed |= changed_span;
-                let local = changed_span || merged;
+                translations.push(translated);
+            }
+            if spans
+                .iter()
+                .zip(&translations)
+                .all(|(span, t)| *t == span.text)
+            {
+                continue;
+            }
+            let mut replacements = Vec::new();
+            for (span, translated) in spans.into_iter().zip(translations) {
+                let local = translated != span.text || merged;
                 if local {
                     ensure!(
                         translated
@@ -261,12 +272,6 @@ pub fn translate_cancellable(
                     y.value,
                 ))?;
                 replacements.push(replacement);
-                if translate_span {
-                    count += 1;
-                }
-            }
-            if !changed {
-                continue;
             }
             drop(font);
             drop(original);
@@ -597,6 +602,48 @@ mod tests {
 
     #[test]
     #[ignore = "Requires embedded PDFium and replacement system fonts"]
+    fn unchanged_glyph_runs_never_need_the_replacement_font() -> Result<()> {
+        // A Japanese browser PDF: the replacement fonts (DejaVu, Segoe UI) have no
+        // Japanese glyphs, which must not matter while nothing is replaced.
+        let Some(path) = [
+            "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+            "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+        ]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).is_file()) else {
+            eprintln!("skipped: no Japanese TrueType font installed");
+            return Ok(());
+        };
+        let pdfium = library()?;
+        let mut doc = pdfium.create_new_pdf()?;
+        let font = doc.fonts_mut().load_true_type_from_file(path, true)?;
+        let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        let mut x = 50.;
+        for c in "日本語の文章です".chars() {
+            let object = page.objects_mut().create_text_object(
+                PdfPoints::new(x),
+                PdfPoints::new(700.),
+                c.to_string(),
+                font,
+                PdfPoints::new(18.),
+            )?;
+            x = object.bounds()?.right().value;
+        }
+        drop(page);
+        let input = doc.save_to_bytes()?;
+        let mut seen = Vec::new();
+        let output = translate(input, |text| {
+            seen.push(text.to_owned());
+            Ok(text.to_owned())
+        })?;
+        assert_eq!(seen, ["日本語の文章です"]);
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        assert_eq!(read.pages().get(0)?.objects().len(), 8);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires embedded PDFium and replacement system fonts"]
     fn browser_pdfs_with_one_object_per_glyph_translate_whole_lines() -> Result<()> {
         // Firefox and Chrome print every glyph as its own text object.
         let pdfium = library()?;
@@ -627,8 +674,21 @@ mod tests {
             PdfPoints::new(18.),
         )?;
         drop(page);
+        let input = doc.save_to_bytes()?;
+        // The collecting pass of document translation: unchanged lines keep their
+        // original glyph objects and never touch the replacement font.
+        let same = translate(input.clone(), |text| Ok(text.to_owned()))?;
+        let objects = |bytes: Vec<u8>| -> Result<usize> {
+            Ok(pdfium
+                .load_pdf_from_byte_vec(bytes, None)?
+                .pages()
+                .get(0)?
+                .objects()
+                .len())
+        };
+        assert_eq!(objects(same)?, objects(input.clone())?);
         let mut calls = Vec::new();
-        let output = translate(doc.save_to_bytes()?, |text| {
+        let output = translate(input, |text| {
             calls.push(text.to_owned());
             Ok(match text {
                 "Guten Tag 2026" => "Dzień dobry 2026",

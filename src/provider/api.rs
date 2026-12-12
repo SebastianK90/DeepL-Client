@@ -68,14 +68,18 @@ impl ApiProvider {
         Ok(key)
     }
 }
+/// One body for single and batched translations, so both always use the same options.
+fn translate_payload(request: &TranslationRequest, texts: &[String]) -> serde_json::Value {
+    let mut payload = json!({"text": texts, "target_lang": &request.target});
+    if request.source != "AUTO" {
+        payload["source_lang"] = json!(request.source.split('-').next().unwrap_or(&request.source));
+    }
+    payload
+}
 #[async_trait]
 impl TranslationProvider for ApiProvider {
     async fn translate(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
-        let mut payload = json!({"text": [&request.text], "target_lang": &request.target});
-        if request.source != "AUTO" {
-            payload["source_lang"] =
-                json!(request.source.split('-').next().unwrap_or(&request.source));
-        }
+        let payload = translate_payload(request, std::slice::from_ref(&request.text));
         decode(self.post("translate", &payload).await?).await
     }
     async fn write(&self, request: &TranslationRequest) -> Result<Translation, ProviderError> {
@@ -88,11 +92,7 @@ impl TranslationProvider for ApiProvider {
         request: &TranslationRequest,
         texts: &[String],
     ) -> Result<Vec<String>, ProviderError> {
-        let mut payload = json!({"text": texts, "target_lang": &request.target});
-        if request.source != "AUTO" {
-            payload["source_lang"] =
-                json!(request.source.split('-').next().unwrap_or(&request.source));
-        }
+        let payload = translate_payload(request, texts);
         decode_many(self.post("translate", &payload).await?, texts.len()).await
     }
 }
