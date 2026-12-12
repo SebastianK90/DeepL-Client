@@ -373,13 +373,9 @@ fn occurrences(text: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
-/// Which occurrence of `needle` in `text` (0 for the first) begins closest to byte `near`.
-pub(super) fn nth(text: &str, needle: &str, near: usize) -> usize {
-    occurrences(text, needle)
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, r)| r.start.abs_diff(near))
-        .map_or(0, |(n, _)| n)
+/// How often `needle` stands in `text` as whole words.
+pub(super) fn count(text: &str, needle: &str) -> usize {
+    occurrences(text, needle).len()
 }
 
 /// Where a styled part of the original (a bold name, a link) is in the translation:
@@ -613,7 +609,7 @@ mod tests {
         let name = "Prezydent İlham Alijew powiedział";
         assert_eq!(find(name, &["İlham Alijew".into()], &[], 0), Some(10..23));
         // The same occurrence as in the original wins.
-        let nth = nth("Die Stadt Berlin und Berlin", "Berlin", 21);
+        let nth = count("Die Stadt Berlin und", "Berlin");
         assert_eq!(nth, 1);
         assert_eq!(
             find(

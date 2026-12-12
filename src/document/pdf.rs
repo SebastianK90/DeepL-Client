@@ -299,8 +299,6 @@ pub fn translate_cancellable(
             group: usize,
             line: usize,
             x: f32,
-            // How far into its paragraph the link begins, 0 to 1 by characters.
-            share: f32,
             // Which occurrence of its text in the paragraph it is.
             nth: usize,
             // Bottom and top of the area, relative to the baseline of its text.
@@ -353,21 +351,6 @@ pub fn translate_cancellable(
                 let Some((group, line, baseline)) = found else {
                     continue;
                 };
-                let count = |i: usize| all[i].text.chars().count() as f32;
-                let lines = &groups[group];
-                let before: f32 = lines[..line]
-                    .iter()
-                    .flatten()
-                    .map(|&i| count(i))
-                    .sum::<f32>()
-                    + lines[line]
-                        .iter()
-                        .map(|&i| {
-                            let p = &all[i];
-                            count(i) * ((left - p.x) / (p.right - p.x).max(0.1)).clamp(0., 1.)
-                        })
-                        .sum::<f32>();
-                let total: f32 = lines.iter().flatten().map(|&i| count(i)).sum();
                 // The middle of the area: neighbors above, below and beside stay out.
                 let inset = (top - bottom) / 4.;
                 let text = page_text
@@ -383,6 +366,21 @@ pub fn translate_cancellable(
                 if !text.chars().any(char::is_alphanumeric) {
                     continue;
                 }
+                // Which occurrence of its words the link is: count them in the lines
+                // above and in the same line left of it.
+                let lines = &groups[group];
+                let mut before: Vec<String> = lines[..line]
+                    .iter()
+                    .flatten()
+                    .map(|&i| all[i].text.clone())
+                    .collect();
+                before.push(page_text.inside_rect(PdfRect::new(
+                    PdfPoints::new(bottom + inset),
+                    PdfPoints::new(all[lines[line][0]].x - 1.),
+                    PdfPoints::new(top - inset),
+                    PdfPoints::new(left - 0.5),
+                )));
+                let nth = paragraphs::count(&before.join(" "), &text);
                 let underline = thin.iter().find_map(|(u, color)| {
                     let middle = (u.left().value + u.right().value) / 2.;
                     ((left..=right).contains(&middle)
@@ -401,8 +399,7 @@ pub fn translate_cancellable(
                     group,
                     line,
                     x: left,
-                    share: before / total.max(1.),
-                    nth: 0,
+                    nth,
                     drop: (bottom - baseline, top - baseline),
                     underline,
                     candidates: Vec::new(),
@@ -514,8 +511,6 @@ pub fn translate_cancellable(
             }
             // Link texts are translated too, to find them again in the translation.
             for link in links.iter_mut().filter(|l| l.group == g) {
-                let near = (link.share * source.len() as f32) as usize;
-                link.nth = paragraphs::nth(&source, &link.text, near);
                 if link.text == source.trim() {
                     link.candidates.push(translated.clone());
                 } else if layout::translatable(&link.text, false) {
