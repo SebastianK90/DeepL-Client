@@ -316,10 +316,8 @@ pub fn translate_cancellable(
                 translated.len() <= super::MAX_TRANSLATION_BYTES,
                 "Document too large."
             );
-            if translated == source {
-                replaced.push(None);
-                continue;
-            }
+            // Styled parts are collected before the unchanged check: the collecting pass
+            // returns every text unchanged and must still see them to batch them.
             if !single {
                 let main = look(main_unit(group));
                 // Runs of consecutive pieces sharing one look other than the paragraph's.
@@ -365,6 +363,10 @@ pub fn translate_cancellable(
                     candidates.push(text);
                     styled.last_mut().unwrap().push((unit, candidates));
                 }
+            }
+            if translated == source {
+                replaced.push(None);
+                continue;
             }
             replaced.push(Some(translated));
         }
@@ -1099,6 +1101,59 @@ mod tests {
         assert!(
             plain.contains("Cena") && !plain.contains("Guten"),
             "{text:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires embedded PDFium and replacement system fonts"]
+    fn bold_words_keep_their_font_in_translated_paragraphs() -> Result<()> {
+        let pdfium = library()?;
+        let mut doc = pdfium.create_new_pdf()?;
+        let regular = doc.fonts_mut().helvetica();
+        let bold = doc.fonts_mut().helvetica_bold();
+        let mut page = doc.pages_mut().create_page_at_end(PdfPagePaperSize::a4())?;
+        let mut x = 50.;
+        for (text, font) in [
+            ("Die", regular),
+            ("Volksfront", bold),
+            ("ist eine Partei", regular),
+        ] {
+            let object = page.objects_mut().create_text_object(
+                PdfPoints::new(x),
+                PdfPoints::new(700.),
+                text,
+                font,
+                PdfPoints::new(12.),
+            )?;
+            x = object.bounds()?.right().value + 3.;
+        }
+        drop(page);
+        let input = doc.save_to_bytes()?;
+        // The collecting pass sees the bold part too, so it is batched with the rest.
+        let mut seen = Vec::new();
+        translate(input.clone(), |text| {
+            seen.push(text.to_owned());
+            Ok(text.to_owned())
+        })?;
+        assert_eq!(seen, ["Die Volksfront ist eine Partei", "Volksfront"]);
+        let output = translate(input, |text| Ok(text.to_uppercase()))?;
+        let read = pdfium.load_pdf_from_byte_vec(output, None)?;
+        let page = read.pages().get(0)?;
+        let mut styled = Vec::new();
+        for object in page.objects().iter() {
+            if let Some(text) = object.as_text_object() {
+                let name = text.font().name().to_lowercase();
+                styled.push((
+                    text.text().trim().replace('\u{a0}', " "),
+                    name.contains("bold"),
+                ));
+            }
+        }
+        assert!(styled.contains(&("VOLKSFRONT".into(), true)), "{styled:?}");
+        assert!(
+            styled.iter().any(|(t, b)| t.starts_with("DIE") && !b),
+            "{styled:?}"
         );
         Ok(())
     }

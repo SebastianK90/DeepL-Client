@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.31 — 2026-12-12
+
+- Japanese and Chinese PDF translations break lines between characters also when the paragraph contains a Latin name with spaces; before, such paragraphs shrank to the minimum size and still ran past the margin. Closing punctuation stays with the character before it.
+- Bold, italic and colored parts of PDF paragraphs are collected in the first pass and translated in batches with the rest, instead of one request per part.
+- Styled parts are also found in paragraphs whose text contains a dotted capital İ.
+
 ## 0.1.30 — 2026-12-12
 
 - Translated PDF paragraphs keep bold, italic and colored words. Each part of a paragraph in another font or color is also translated on its own and looked up in the paragraph's translation (or kept when it is a name); where it is found, it is set in its original font and color again. Where it is not found, the paragraph keeps one style as before.

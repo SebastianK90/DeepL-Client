@@ -227,19 +227,23 @@ pub(super) struct Token {
 /// any two characters.
 pub(super) fn tokens(text: &str, styles: &[std::ops::Range<usize>]) -> Vec<Token> {
     let unspaced = |c: char| matches!(c, '\u{0e00}'..='\u{0e7f}' | '\u{3000}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}');
-    let per_char = !text.contains(char::is_whitespace) && text.chars().any(unspaced);
+    // Closing punctuation never starts a line.
+    let closing = |c: char| "、。，．・：；！？）］｝」』】〉》〕".contains(c);
     let style = |at: usize| styles.iter().position(|r| r.contains(&at));
     let mut out: Vec<Token> = Vec::new();
-    let mut space = false;
+    let (mut space, mut previous) = (false, ' ');
     for (i, c) in text.char_indices() {
         if c.is_whitespace() {
             space = true;
             continue;
         }
         let end = i + c.len_utf8();
+        // Between two characters of a script without spaces a line may break, also when
+        // the paragraph has spaces elsewhere (around a Latin name).
+        let between = (unspaced(c) || unspaced(previous)) && !closing(c);
         let joins = out
             .last()
-            .is_some_and(|last| last.end == i && !per_char && style(last.start) == style(i));
+            .is_some_and(|last| last.end == i && !between && style(last.start) == style(i));
         if joins {
             out.last_mut().unwrap().end = end;
         } else {
@@ -248,11 +252,11 @@ pub(super) fn tokens(text: &str, styles: &[std::ops::Range<usize>]) -> Vec<Token
                 start: i,
                 end,
                 spaced: space && !first,
-                breakable: !first && (space || per_char),
+                breakable: !first && (space || between),
                 style: style(i),
             });
         }
-        space = false;
+        (space, previous) = (false, c);
     }
     out
 }
@@ -345,13 +349,19 @@ pub(super) fn find(
     candidates: &[String],
     taken: &[std::ops::Range<usize>],
 ) -> Option<std::ops::Range<usize>> {
-    let lower = text.to_lowercase();
-    // Lowercasing can change byte lengths; then positions would not match the text.
-    if lower.len() != text.len() {
-        return None;
-    }
+    // Lowercasing can change byte lengths (İ); then positions would not match the
+    // text, so search with case as it is.
+    let exact = text.to_lowercase().len() != text.len();
+    let fold = |s: &str| {
+        if exact {
+            s.to_owned()
+        } else {
+            s.to_lowercase()
+        }
+    };
+    let lower = fold(text);
     for candidate in candidates {
-        let needle = candidate.trim().to_lowercase();
+        let needle = fold(candidate.trim());
         if needle.is_empty() {
             continue;
         }
@@ -550,8 +560,14 @@ mod tests {
         // Even the smallest scale is too large: the rest goes on the last line.
         let (lines, scale) = fill(&tokens, &width, &space, &[20.], 0.3);
         assert_eq!((lines.len(), scale, all(&lines).as_str()), (1, 0.3, text));
-        // Scripts without spaces break between characters.
+        // Scripts without spaces break between characters, also next to a Latin name,
+        // but not before closing punctuation.
         assert_eq!(super::tokens("日本語の文章です", &[]).len(), 8);
+        let mixed = "日本語 Ilham Aliyev です。";
+        let parts = super::tokens(mixed, &[]);
+        let words: Vec<_> = parts.iter().map(|t| &mixed[t.start..t.end]).collect();
+        assert_eq!(words, ["日", "本", "語", "Ilham", "Aliyev", "で", "す。"]);
+        assert!(parts[1].breakable && parts[3].breakable && parts[6].breakable);
         assert_eq!(super::tokens("tak", &[]).len(), 1);
     }
     #[test]
@@ -567,6 +583,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(&text[bold.clone()], "Partia Frontu Ludowego Azerbejdżanu");
+        // A dotted capital İ changes length when lowercased: search with case instead.
+        let name = "Prezydent İlham Alijew powiedział";
+        assert_eq!(find(name, &["İlham Alijew".into()], &[]), Some(10..23));
         // Whole words only, and not twice.
         assert_eq!(find(text, &["parti".into()], &[]), None);
         assert_eq!(
