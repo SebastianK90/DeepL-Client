@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.29 — 2026-12-12
+
+- Document translation no longer fails with “Invalid PDF translation.” when DeepL returns an empty text. The web backend sends short texts joined by line breaks; when DeepL merged two lines and left an empty one, a text came back empty. Such batches are now sent again text by text, and a text that still comes back empty keeps its original wording.
+
 ## 0.1.28 — 2026-12-12
 
 - PDF translation works on whole paragraphs instead of single lines or glyph runs. Browser PDFs split sentences at links, bold words and font fallbacks, so pieces were translated without context and some stayed in the source language. Lines are now joined into paragraphs (also across footnote marks and justified spacing), translated as one text and set back over the original lines at one size, like a text editor, keeping every word.

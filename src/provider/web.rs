@@ -239,7 +239,8 @@ impl TranslationProvider for WebProvider {
             if group.len() > 1 {
                 let joined = self.chunked(&one(&group.join("\n")), false).await?;
                 let lines: Vec<_> = joined.text.split('\n').map(str::to_owned).collect();
-                if lines.len() == group.len() {
+                // DeepL may merge two lines and leave an empty one, keeping the count.
+                if lines.len() == group.len() && lines.iter().all(|line| !line.trim().is_empty()) {
                     out.extend(lines);
                     continue;
                 }

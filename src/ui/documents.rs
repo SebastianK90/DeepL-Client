@@ -137,7 +137,7 @@ fn translate_in_batches(
             deadline,
         ))?;
         for (text, result) in batch.iter().zip(results) {
-            remember(&mut cache, &mut cache_bytes, text, result)?;
+            remember(&mut cache, &mut cache_bytes, text, or_source(text, result))?;
             sent_characters += text.chars().count();
         }
         start = end;
@@ -176,6 +176,7 @@ fn translate_in_batches(
                     cancel,
                     deadline,
                 ))?;
+                let result = or_source(text, result);
                 remember(&mut cache, &mut cache_bytes, text, result.clone())?;
                 progress(completed + 1, characters);
                 result
@@ -186,6 +187,16 @@ fn translate_in_batches(
         &mut stop,
     )?;
     Ok((output, completed))
+}
+
+/// An empty translation (a lone footnote, a name DeepL drops) keeps the source text
+/// instead of failing the whole document.
+fn or_source(text: &str, result: String) -> String {
+    if result.trim().is_empty() {
+        text.to_owned()
+    } else {
+        result
+    }
 }
 
 fn remember(
@@ -581,6 +592,11 @@ mod tests {
             xml.contains("ABSATZ XXX<") && !xml.contains("Absatz"),
             "{xml}"
         );
+    }
+    #[test]
+    fn empty_translations_keep_the_source_text() {
+        assert_eq!(or_source("[1]", " ".into()), "[1]");
+        assert_eq!(or_source("Mai", "Maj".into()), "Maj");
     }
     #[test]
     fn reservation_blocks_decode_overlap_and_releases_on_decode_failure() {
