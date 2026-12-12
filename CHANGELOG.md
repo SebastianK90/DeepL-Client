@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.30 — 2026-12-12
+
+- Translated PDF paragraphs keep bold, italic and colored words. Each part of a paragraph in another font or color is also translated on its own and looked up in the paragraph's translation (or kept when it is a name); where it is found, it is set in its original font and color again. Where it is not found, the paragraph keeps one style as before.
+
 ## 0.1.29 — 2026-12-12
 
 - Document translation no longer fails with “Invalid PDF translation.” when DeepL returns an empty text. The web backend sends short texts joined by line breaks; when DeepL merged two lines and left an empty one, a text came back empty. Such batches are now sent again text by text, and a text that still comes back empty keeps its original wording.

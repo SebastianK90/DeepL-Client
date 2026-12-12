@@ -569,7 +569,10 @@ mod tests {
         assert_eq!(&text[bold.clone()], "Partia Frontu Ludowego Azerbejdżanu");
         // Whole words only, and not twice.
         assert_eq!(find(text, &["parti".into()], &[]), None);
-        assert_eq!(find(text, &["Partia Frontu".into()], std::slice::from_ref(&bold)), None);
+        assert_eq!(
+            find(text, &["Partia Frontu".into()], std::slice::from_ref(&bold)),
+            None
+        );
         let tokens = tokens(text, &[bold]);
         let comma = tokens
             .iter()
