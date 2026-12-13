@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.38 — 2026-12-13
+
+- Four texts that stayed German in every interface language are translated: the “Cancel” button of the files view, the labels “Source language” and “Target language” for screen readers, and the message for screenshots with more than 5,000 characters. The locale check now fails when a page text or a message key has no translation.
+
 ## 0.1.37 — 2026-12-13
 
 - Files view: after saving, “Open original file” and “Open translated file” open both documents in their default application. The original is opened from a private temporary copy, because the app only receives its content, not its location.

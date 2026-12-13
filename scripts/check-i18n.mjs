@@ -26,4 +26,17 @@ assert.equal(localizedError('PDF replacement font missing: /x.ttf'),'PDF-Ersatzs
 assert.equal(localizedError('HTTP 429: Too many requests. Please try again later.').startsWith('HTTP 429: Zu viele'),true);
 applyLocale('fr');assert.equal(localizedError('Document translation cancelled.'),'Traduction du document annulée.');
 applyLocale('en');assert.equal(localizedError('Some unknown detail.'),'Some unknown detail.');
+// Every German text in the pages and every t('…') key needs a catalog row; names and
+// values that are the same in all languages are listed here.
+import fs from 'node:fs';
+const same=new Set(['DeepL Client','Write','API Free','Deutsch','Aa','Englisch','English','Čeština','Français','Italiano','日本語','DeepL API','300 ms','350 ms','400 ms','Teams','Outlook','DeepL – Screenshot']);
+const missing=[];
+for(const file of fs.readdirSync(new URL('../frontend/',import.meta.url))){
+ const source=fs.readFileSync(new URL('../frontend/'+file,import.meta.url),'utf8');
+ if(file.endsWith('.html')){const html=source.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g,'');
+  for(const m of html.matchAll(/>([^<>]+)</g)){const text=m[1].trim();if(/\p{L}{2}/u.test(text)&&!keys.has(text)&&!same.has(text))missing.push(`${file}: ${text}`);}
+  for(const m of html.matchAll(/(?:placeholder|title|aria-label)="([^"]+)"/g))if(!keys.has(m[1])&&!same.has(m[1]))missing.push(`${file}: ${m[1]}`);}
+ else if(file.endsWith('.js')&&file!=='i18n.js')for(const m of source.matchAll(/\bt\((['"`])((?:\\.|(?!\1).)*)\1/g)){const key=m[2].replace(/\\'/g,"'");if(!keys.has(key))missing.push(`${file}: ${key}`);}
+}
+assert.deepEqual(missing,[],'Texts without a translation');
 console.log(`Locale catalog passed: ${messages.length} complete messages, six languages, unique keys, matching placeholders.`);
