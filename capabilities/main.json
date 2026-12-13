@@ -21,6 +21,8 @@
     "allow-translate-document",
     "allow-cancel-document",
     "allow-save-document",
+    "allow-open-saved-document",
+    "allow-open-original-document",
     "allow-third-party-licenses",
     "allow-main-window-action",
     "allow-begin-speech-session",
