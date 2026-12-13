@@ -22,6 +22,10 @@ type ActiveJob = Arc<Mutex<Option<(String, Arc<AtomicBool>)>>>;
 pub struct Jobs {
     active: ActiveJob,
     output: Mutex<Option<(String, String, Vec<u8>)>>,
+    // Where the finished document was saved, to open it from the app.
+    saved: Mutex<Option<(String, PathBuf)>>,
+    // A copy of the original to open; removed with the next one or at exit.
+    original: Mutex<Option<tempfile::TempDir>>,
 }
 // The worker owns the reservation, even if the invoking future is dropped.
 struct Reservation {
@@ -58,6 +62,8 @@ impl Jobs {
 pub struct Progress {
     id: String,
     completed: usize,
+    // 0 while the number of texts is not known.
+    total: usize,
     characters: usize,
 }
 #[derive(Serialize)]
@@ -80,7 +86,7 @@ fn translate_in_batches(
     runtime: &tokio::runtime::Handle,
     cancel: &AtomicBool,
     deadline: Option<tokio::time::Instant>,
-    progress: impl Fn(usize, usize),
+    progress: impl Fn(usize, usize, usize),
 ) -> anyhow::Result<(Vec<u8>, usize)> {
     let mut cache = HashMap::new();
     let mut cache_bytes = 0usize;
@@ -142,7 +148,7 @@ fn translate_in_batches(
             sent_characters += text.chars().count();
         }
         start = end;
-        progress(start, sent_characters);
+        progress(start, pending.len(), sent_characters);
     }
     // Pass 2 writes the document from the cache; misses still go out one by one.
     let (mut sections, mut completed) = (completed, 0);
@@ -180,7 +186,7 @@ fn translate_in_batches(
                 ))?;
                 let result = or_source(text, result);
                 remember(&mut cache, &mut cache_bytes, text, result.clone())?;
-                progress(completed + 1, characters);
+                progress(completed + 1, 0, characters);
                 result
             };
             completed += 1;
@@ -334,13 +340,14 @@ pub async fn translate_document(
             &runtime,
             &cancel,
             deadline,
-            |completed, characters| {
+            |completed, total, characters| {
                 let _ = worker_app.emit_to(
                     "main",
                     "document-progress",
                     Progress {
                         id: worker_id.clone(),
                         completed,
+                        total,
                         characters,
                     },
                 );
@@ -412,12 +419,90 @@ pub async fn save_document(
     let Some(destination) = destination else {
         return Ok(false);
     };
+    let saved = destination.clone();
     tokio::task::spawn_blocking(move || {
-        crate::export_origin::save(&destination, &bytes).map_err(|e| e.to_string())?;
-        Ok(true)
+        crate::export_origin::save(&destination, &bytes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    *lock(&app.state::<Jobs>().saved)? = Some((id, saved));
+    Ok(true)
+}
+
+/// Only documents are handed to the system's default application, never programs.
+fn is_document(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["pdf", "docx", "pptx"].contains(&e.to_ascii_lowercase().as_str()))
+}
+
+async fn open_with_default_app(path: PathBuf) -> Result<(), String> {
+    if !is_document(&path) {
+        return Err("Choose a PDF, DOCX or PPTX file.".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        crate::share::open_external(&path.to_string_lossy()).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Opens the translated document where the user saved it.
+#[tauri::command]
+pub async fn open_saved_document(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Invalid window.".into());
+    }
+    let path = lock(&app.state::<Jobs>().saved)?
+        .as_ref()
+        .filter(|(stored, _)| *stored == id)
+        .map(|(_, path)| path.clone())
+        .ok_or("Document is no longer current.")?;
+    open_with_default_app(path).await
+}
+
+/// Opens the chosen original. The webview has no path of it, so a copy in a private
+/// temporary folder is opened.
+#[tauri::command]
+pub async fn open_original_document(
+    window: tauri::Window,
+    app: tauri::AppHandle,
+    name: String,
+    encoded: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Invalid window.".into());
+    }
+    if encoded.len() > crate::document::MAX_BYTES.div_ceil(3) * 4 {
+        return Err("Up to 32 MB per document.".into());
+    }
+    let name = PathBuf::from(&name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("Invalid file name.")?
+        .to_owned();
+    if !is_document(std::path::Path::new(&name)) {
+        return Err("Choose a PDF, DOCX or PPTX file.".into());
+    }
+    let (folder, path) =
+        tokio::task::spawn_blocking(move || -> Result<(tempfile::TempDir, PathBuf), String> {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .map_err(|_| "Invalid file data.")?;
+            let folder = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let path = folder.path().join(name);
+            std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+            Ok((folder, path))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+    // Replacing the previous folder removes its copy.
+    *lock(&app.state::<Jobs>().original)? = Some(folder);
+    open_with_default_app(path).await
 }
 
 #[cfg(target_os = "windows")]
@@ -565,6 +650,15 @@ mod tests {
         }
     }
     #[test]
+    fn only_documents_are_opened_with_the_default_application() {
+        for name in ["a.pdf", "Bericht.DOCX", "/tmp/x/folien.pptx"] {
+            assert!(is_document(std::path::Path::new(name)), "{name}");
+        }
+        for name in ["a.exe", "a.pdf.bat", "pdf", "a.docm", ""] {
+            assert!(!is_document(std::path::Path::new(name)), "{name}");
+        }
+    }
+    #[test]
     fn repeated_texts_count_once_against_the_document_limits() {
         // 400,000 characters in all, but one text of 4,000 sent once.
         let paragraph = format!("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", "wort ".repeat(800));
@@ -578,7 +672,7 @@ mod tests {
             runtime.handle(),
             &AtomicBool::new(false),
             None,
-            |_, _| {},
+            |_, _, _| {},
         )
         .unwrap();
         assert_eq!(
@@ -598,7 +692,7 @@ mod tests {
                 runtime.handle(),
                 &AtomicBool::new(false),
                 None,
-                |_, _| {},
+                |_, _, _| {},
             )
             .is_err()
         );
@@ -627,13 +721,14 @@ mod tests {
             runtime.handle(),
             &AtomicBool::new(false),
             None,
-            |done, _| reports.lock().unwrap().push(done),
+            |done, total, _| reports.lock().unwrap().push((done, total)),
         )
         .unwrap();
         assert_eq!(*provider.batches.lock().unwrap(), [50, 10]);
         assert_eq!(provider.singles.load(Ordering::SeqCst), 0);
         assert_eq!(completed, 60);
-        assert_eq!(*reports.lock().unwrap(), [50, 60]);
+        // Every report names the total, so the bar can show a share.
+        assert_eq!(*reports.lock().unwrap(), [(50, 60), (60, 60)]);
         let mut xml = String::new();
         zip::ZipArchive::new(std::io::Cursor::new(output))
             .unwrap()

@@ -1076,6 +1076,8 @@ pub fn run() -> Result<()> {
                     documents::translate_document,
                     documents::cancel_document,
                     documents::save_document,
+                    documents::open_saved_document,
+                    documents::open_original_document,
                     crate::embedded_pdfium::third_party_licenses,
                     window_controls::main_window_action,
                     crate::capture::recognize_image,

@@ -34,6 +34,8 @@ export const messages = [
 ["Dokument auswählen","Choose document","Vybrat dokument","Choisir un document","文書を選択","Scegli documento"],
 ["PDF, DOCX oder PPTX · maximal 32 MB · Originalformat bleibt erhalten","PDF, DOCX or PPTX · up to 32 MB · original file format retained","PDF, DOCX nebo PPTX · nejvýše 32 MB · původní formát zůstane zachován","PDF, DOCX ou PPTX · 32 Mo maximum · format d’origine conservé","PDF、DOCX、PPTX・最大32 MB・元の形式を維持","PDF, DOCX o PPTX · massimo 32 MB · formato originale mantenuto"],
 ["Dokument übersetzen","Translate document","Přeložit dokument","Traduire le document","文書を翻訳","Traduci documento"],
+["Originaldatei öffnen","Open original file","Otevřít původní soubor","Ouvrir le fichier d’origine","元のファイルを開く","Apri file originale"],
+["Übersetzte Datei öffnen","Open translated file","Otevřít přeložený soubor","Ouvrir le fichier traduit","翻訳済みファイルを開く","Apri file tradotto"],
 ["Übersetzte Datei speichern","Save translated file","Uložit přeložený soubor","Enregistrer le fichier traduit","翻訳済みファイルを保存","Salva file tradotto"],
 ["Dokument wird verarbeitet …","Processing document …","Zpracování dokumentu …","Traitement du document…","文書を処理中…","Elaborazione documento …"],
 ["Übersetze: {count} Textbereiche · {characters} Zeichen","Translating: {count} text sections · {characters} characters","Překlad: {count} úseků · {characters} znaků","Traduction : {count} sections · {characters} caractères","翻訳中：{count}テキスト領域・{characters}文字","Traduzione: {count} sezioni · {characters} caratteri"],

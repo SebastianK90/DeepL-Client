@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.37 — 2026-12-13
+
+- Files view: after saving, “Open original file” and “Open translated file” open both documents in their default application. The original is opened from a private temporary copy, because the app only receives its content, not its location.
+- Files view: after a finished translation, choosing another language offers “Translate document” again, so the same file can be translated into several languages without selecting it again.
+- Files view: a new progress bar shows the share of translated texts once the document has been read, and runs while that is not known yet.
+
 ## 0.1.36 — 2026-12-13
 
 - The font fit of longer Word translations no longer falls short for moderately longer languages (Italian): font sizes are rounded down instead of to the nearest half-point, where a small shrink was lost entirely, and the fit keeps 5 % spare room for table cells and columns that wrap earlier than running text.
