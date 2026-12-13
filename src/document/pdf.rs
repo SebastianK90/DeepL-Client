@@ -257,7 +257,23 @@ pub fn translate_cancellable(
             .iter()
             .map(|&i| places[i].piece.clone())
             .collect();
-        let mut groups: Vec<Vec<Vec<usize>>> = paragraphs::paragraphs(&pieces)
+        // Thin vertical lines are table cell borders: text does not join across them.
+        let walls: Vec<(f32, f32, f32)> = page
+            .objects()
+            .iter()
+            .filter(|object| object.as_path_object().is_some())
+            .filter_map(|object| object.bounds().ok())
+            .map(|b| b.to_rect())
+            .filter(|r| r.width().value <= 2. && r.height().value >= 4.)
+            .map(|r| {
+                (
+                    (r.left().value + r.right().value) / 2.,
+                    r.bottom().value,
+                    r.top().value,
+                )
+            })
+            .collect();
+        let mut groups: Vec<Vec<Vec<usize>>> = paragraphs::paragraphs(&pieces, &walls)
             .into_iter()
             .map(|p| {
                 p.into_iter()
@@ -493,11 +509,12 @@ pub fn translate_cancellable(
                 }
                 for (unit, text, _) in runs {
                     let text = text.trim().to_owned();
-                    if !text.chars().any(char::is_alphabetic) || text == source {
+                    if text.is_empty() || text == source {
                         continue;
                     }
                     let mut candidates = Vec::new();
-                    if layout::translatable(&text, false) {
+                    // A symbol or number (a colored arrow) stays as it is.
+                    if text.chars().any(char::is_alphabetic) && layout::translatable(&text, false) {
                         let own = translator(&text)?;
                         check()?;
                         if !own.trim().is_empty() && own.len() <= super::MAX_TRANSLATION_BYTES {
@@ -639,7 +656,13 @@ pub fn translate_cancellable(
                 let mut range_units = Vec::new();
                 for (unit, candidates) in &styled[g] {
                     let face = &faces[&styles[*unit].local_font];
-                    if let Some(range) = paragraphs::find(translated, candidates, &ranges, 0)
+                    // A symbol or number is only safe to style when it occurs once.
+                    let certain = candidates
+                        .iter()
+                        .any(|c| c.chars().any(char::is_alphabetic))
+                        || paragraphs::count(translated, &candidates[0]) == 1;
+                    if certain
+                        && let Some(range) = paragraphs::find(translated, candidates, &ranges, 0)
                         && translated[range.clone()]
                             .chars()
                             .all(|c| c.is_whitespace() || face.glyph_index(c).is_some())

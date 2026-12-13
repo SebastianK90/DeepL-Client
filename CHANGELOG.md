@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.34 — 2026-12-13
+
+- PDF table cells stay apart: text is no longer joined across a thin vertical line (a cell border). Before, a label and its value could become one line, so the value took the bold style of the label and ran into its cell.
+- Colored symbols and numbers inside a PDF paragraph (a red arrow in front of a value) keep their color and font when they occur once in the translation.
+
 ## 0.1.33 — 2026-12-13
 
 - The document limits (300,000 characters, 10,000 text sections) count a repeated text once, as it is sent once. Since 0.1.32 link texts counted on top of their paragraphs, so link-heavy PDFs hit the limit early.

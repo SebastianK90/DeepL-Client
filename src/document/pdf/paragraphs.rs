@@ -66,7 +66,16 @@ fn chain<'a, T>(
     groups
 }
 
-pub(super) fn paragraphs(pieces: &[Piece]) -> Vec<Paragraph> {
+/// A vertical rule (a table cell border) between the end of one piece and the next.
+fn walled(walls: &[(f32, f32, f32)], end: &Piece, p: &Piece) -> bool {
+    let middle = p.y + 0.3 * p.size;
+    walls.iter().any(|&(x, bottom, top)| {
+        x > end.right - 0.5 && x < p.x + 0.5 && bottom <= middle && middle <= top
+    })
+}
+
+/// `walls` are thin vertical lines as (x, bottom, top): text never joins across one.
+pub(super) fn paragraphs(pieces: &[Piece], walls: &[(f32, f32, f32)]) -> Vec<Paragraph> {
     // Same baseline and a small gap: one line. Columns, table cells and side boxes stay
     // apart; the limit matches the one that splits text objects into spans.
     let lines: Vec<Vec<usize>> = chain(
@@ -76,10 +85,10 @@ pub(super) fn paragraphs(pieces: &[Piece]) -> Vec<Paragraph> {
         same_line,
         |end, p, big| {
             let gap = p.x - end.right;
-            gap > -0.5 * big && gap < 0.9 * big
+            gap > -0.5 * big && gap < 0.9 * big && !walled(walls, end, p)
         },
     );
-    let mut lines = join_justified(pieces, lines);
+    let mut lines = join_justified(pieces, lines, walls);
     let metrics = |line: &[usize]| {
         let first = &pieces[line[0]];
         let right = line
@@ -131,7 +140,11 @@ pub(super) fn paragraphs(pieces: &[Piece]) -> Vec<Paragraph> {
 /// Justified text and removed footnote marks leave gaps beyond the line limit. Segments
 /// on one baseline with gaps up to two font sizes and at least 30 characters together
 /// are one line; short neighbours (such as table header cells) stay apart.
-fn join_justified(pieces: &[Piece], segments: Vec<Vec<usize>>) -> Vec<Vec<usize>> {
+fn join_justified(
+    pieces: &[Piece],
+    segments: Vec<Vec<usize>>,
+    walls: &[(f32, f32, f32)],
+) -> Vec<Vec<usize>> {
     let chains = chain(
         segments,
         |s| &pieces[s[0]],
@@ -139,7 +152,7 @@ fn join_justified(pieces: &[Piece], segments: Vec<Vec<usize>>) -> Vec<Vec<usize>
         exact_line,
         |end, p, big| {
             let gap = p.x - end.right;
-            gap >= 0. && gap < 2. * big
+            gap >= 0. && gap < 2. * big && !walled(walls, end, p)
         },
     );
     let mut lines = Vec::new();
@@ -421,7 +434,7 @@ mod tests {
         let b = piece("Oppositionsparteien in", link.right + 2.5, 700., 10.);
         let c = piece("Aserbaidschan.", 50., 686., 10.);
         let pieces = vec![c, b, a, link];
-        let found = paragraphs(&pieces);
+        let found = paragraphs(&pieces, &[]);
         assert_eq!(found.len(), 1);
         assert_eq!(
             text(&pieces, &found[0]),
@@ -438,7 +451,7 @@ mod tests {
             x = p.right;
             pieces.push(p);
         }
-        let found = paragraphs(&pieces);
+        let found = paragraphs(&pieces, &[]);
         assert_eq!(text(&pieces, &found[0]), "Əbülfəz");
     }
     #[test]
@@ -456,7 +469,7 @@ mod tests {
             piece("Geschichte", 50., 400., 16.),
             piece("Die Front wurde 1989 gegründet und", 50., 380., 10.),
         ];
-        let found: Vec<String> = paragraphs(&pieces)
+        let found: Vec<String> = paragraphs(&pieces, &[])
             .iter()
             .map(|p| text(&pieces, p))
             .collect();
@@ -502,7 +515,7 @@ mod tests {
         let quantity = piece("Quantity", 50., 500., 10.);
         let vat = piece("VAT", quantity.right + 13., 500., 10.);
         pieces.extend([quantity, vat]);
-        let found: Vec<String> = paragraphs(&pieces)
+        let found: Vec<String> = paragraphs(&pieces, &[])
             .iter()
             .map(|p| text(&pieces, p))
             .collect();
@@ -523,7 +536,7 @@ mod tests {
             piece("partei.", 50., 686., 10.),
         ];
         assert_eq!(
-            text(&pieces, &paragraphs(&pieces)[0]),
+            text(&pieces, &paragraphs(&pieces, &[])[0]),
             "Die Volksfront ist eine Oppositionspartei."
         );
     }
@@ -534,11 +547,33 @@ mod tests {
             piece("und noch eine Zeile neben dem Bild", 50., 686., 10.),
             piece("Kurz", 50., 672., 10.),
         ];
-        let paragraph = &paragraphs(&pieces)[0];
+        let paragraph = &paragraphs(&pieces, &[])[0];
         let rooms = rooms(&pieces, paragraph);
         assert_eq!(rooms[0], pieces[0].right - 50.);
         assert_eq!(rooms[1], pieces[1].right - 50.);
         assert_eq!(rooms[2], rooms[1]);
+    }
+    #[test]
+    fn a_table_cell_border_keeps_label_and_value_apart() {
+        // Label and value of a table row: same size, a gap a justified line could have.
+        let piece = |text: &str, x: f32, right: f32| Piece {
+            text: text.into(),
+            x,
+            right,
+            y: 270.,
+            size: 9.2,
+        };
+        let pieces = [
+            piece("Bevölkerungsentwicklung", 378.7, 466.8),
+            piece("▼ −0,13 % (2025) pro Jahr gerechnet", 475.9, 560.),
+        ];
+        assert_eq!(paragraphs(&pieces, &[]).len(), 1);
+        assert_eq!(paragraphs(&pieces, &[(471.2, 36., 560.)]).len(), 2);
+        // A rule elsewhere on the page does not matter.
+        assert_eq!(
+            paragraphs(&pieces, &[(471.2, 300., 560.), (300., 36., 560.)]).len(),
+            1
+        );
     }
     #[test]
     fn paragraphs_are_set_at_one_scale_and_keep_every_word() {
