@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.35 — 2026-12-13
+
+- Word documents keep their length when the translation is longer than the source: instead of letting the text run over (which pushed text past page breaks and left nearly empty pages), characters are narrowed to at most 90 % and the font is made a little smaller for the whole document, through the document defaults and styles. Documents whose translation is not longer stay untouched.
+
 ## 0.1.34 — 2026-12-13
 
 - PDF table cells stay apart: text is no longer joined across a thin vertical line (a cell border). Before, a label and its value could become one line, so the value took the bold style of the label and ran into its cell.

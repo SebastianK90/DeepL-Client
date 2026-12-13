@@ -111,6 +111,28 @@ fn office(
     let mut expanded = 0u64;
     let mut count = 0;
     let mut nodes = 0;
+    // Translate first, write afterwards: how much longer the whole text became decides
+    // the font fit of a Word document, which also touches its styles.
+    let mut translated = std::collections::HashMap::new();
+    let mut widths = (0., 0.);
+    let read = |part: &mut zip::read::ZipFile<'_, Cursor<Vec<u8>>>,
+                check: &mut dyn FnMut() -> Result<()>|
+     -> Result<Vec<u8>> {
+        ensure!(part.size() <= 16 * 1024 * 1024, "XML part is too large.");
+        let mut data = Vec::new();
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            check()?;
+            let n = part.read(&mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            ensure!(data.len() + n <= 16 * 1024 * 1024, "XML part is too large.");
+            budget.charge(n)?;
+            data.extend_from_slice(&chunk[..n]);
+        }
+        Ok(data)
+    };
     for i in 0..archive.len() {
         check()?;
         let mut part = archive.by_index(i)?;
@@ -137,29 +159,45 @@ fn office(
                 || name.starts_with("ppt/charts/chart")
         } && name.ends_with(".xml");
         if editable {
-            ensure!(part.size() <= 16 * 1024 * 1024, "XML part is too large.");
-            let mut data = Vec::new();
-            let mut chunk = [0u8; 16 * 1024];
-            loop {
-                check()?;
-                let n = part.read(&mut chunk)?;
-                if n == 0 {
-                    break;
-                }
-                ensure!(data.len() + n <= 16 * 1024 * 1024, "XML part is too large.");
-                budget.charge(n)?;
-                data.extend_from_slice(&chunk[..n]);
-            }
-            let (data, n) = xml_limited(&data, translator, check, &budget, &mut nodes)?;
+            let data = read(&mut part, check)?;
+            let (data, n) =
+                xml_limited(&data, translator, check, &budget, &mut nodes, &mut widths)?;
             count += n;
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(part.compression())
-                .last_modified_time(part.last_modified().unwrap_or_default());
-            output.start_file(name, options)?;
-            output.write_all(&data)?;
-        } else {
+            translated.insert(i, data);
+        }
+    }
+    let fit = if ext == "docx" { fit(widths) } else { None };
+    for i in 0..archive.len() {
+        check()?;
+        let mut part = archive.by_index(i)?;
+        let name = part.name()?.into_owned();
+        let data = match (translated.remove(&i), fit) {
+            (Some(data), Some((_, shrink))) => {
+                budget.charge(data.len())?;
+                Some(scale_sizes(std::str::from_utf8(&data)?, shrink).into_bytes())
+            }
+            (Some(data), None) => Some(data),
+            (None, Some((condense, shrink))) if name == "word/styles.xml" => {
+                let data = read(&mut part, check)?;
+                budget.charge(data.len() + 256)?;
+                // Styles that cannot be read as text stay as they are.
+                Some(match std::str::from_utf8(&data) {
+                    Ok(xml) => fit_styles(xml, condense, shrink).into_bytes(),
+                    Err(_) => data,
+                })
+            }
+            _ => None,
+        };
+        match data {
+            Some(data) => {
+                let options = zip::write::SimpleFileOptions::default()
+                    .compression_method(part.compression())
+                    .last_modified_time(part.last_modified().unwrap_or_default());
+                output.start_file(name, options)?;
+                output.write_all(&data)?;
+            }
             // Compressed images, layouts, relations and binary payloads are copied verbatim.
-            output.raw_copy_file(part)?;
+            None => output.raw_copy_file(part)?,
         }
     }
     ensure!(count > 0, "No translatable text found in the document.");
@@ -220,7 +258,14 @@ fn xml(
     data: &[u8],
     translator: &mut impl FnMut(&str) -> Result<String>,
 ) -> Result<(Vec<u8>, usize)> {
-    xml_limited(data, translator, &mut || Ok(()), &Budget::new(), &mut 0)
+    xml_limited(
+        data,
+        translator,
+        &mut || Ok(()),
+        &Budget::new(),
+        &mut 0,
+        &mut (0., 0.),
+    )
 }
 
 fn xml_limited(
@@ -229,6 +274,7 @@ fn xml_limited(
     check: &mut impl FnMut() -> Result<()>,
     budget: &Budget,
     nodes: &mut usize,
+    widths: &mut (f32, f32),
 ) -> Result<(Vec<u8>, usize)> {
     use quick_xml::{Reader, events::Event};
     // Visit every event, including skipped fields/styles and whitespace. The normal
@@ -272,7 +318,9 @@ fn xml_limited(
             Event::Start(e) => {
                 let name = e.name().as_ref().to_owned();
                 if boundary(&name) {
-                    flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                    flush(
+                        input, &mut spans, &mut edits, translator, check, budget, widths,
+                    )?;
                 }
                 match name.as_str() {
                     "w:r" | "a:r" => run_styles.push(0),
@@ -289,12 +337,16 @@ fn xml_limited(
                         }
                     }
                     "w:fldChar" => {
-                        flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                        flush(
+                            input, &mut spans, &mut edits, translator, check, budget, widths,
+                        )?;
                         field_depth = (field_depth + field_change(&e)?).max(0);
                         reader.read_to_end(e.name())?;
                     }
                     "w:fldSimple" | "w:instrText" | "w:del" | "a:fld" => {
-                        flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                        flush(
+                            input, &mut spans, &mut edits, translator, check, budget, widths,
+                        )?;
                         reader.read_to_end(e.name())?;
                     }
                     "w:t" | "a:t" => {
@@ -305,7 +357,10 @@ fn xml_limited(
                         if field_depth == 0 {
                             let style = run_styles.last().copied().unwrap_or_default();
                             if !spans.is_empty() && style != pending_style {
-                                flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                                flush(
+                                    input, &mut spans, &mut edits, translator, check, budget,
+                                    widths,
+                                )?;
                             }
                             pending_style = style;
                             spans.push(TextSpan {
@@ -320,7 +375,9 @@ fn xml_limited(
             Event::Empty(e) => {
                 let name = e.name().as_ref().to_owned();
                 if boundary(&name) {
-                    flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                    flush(
+                        input, &mut spans, &mut edits, translator, check, budget, widths,
+                    )?;
                 }
                 match name.as_str() {
                     "w:rPr" | "a:rPr" => {
@@ -335,7 +392,9 @@ fn xml_limited(
                         }
                     }
                     "w:fldChar" => {
-                        flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                        flush(
+                            input, &mut spans, &mut edits, translator, check, budget, widths,
+                        )?;
                         field_depth = (field_depth + field_change(&e)?).max(0);
                     }
                     _ => {}
@@ -344,7 +403,9 @@ fn xml_limited(
             Event::End(e) => {
                 let name = e.name().as_ref().to_owned();
                 if boundary(&name) {
-                    flush(input, &mut spans, &mut edits, translator, check, budget)?;
+                    flush(
+                        input, &mut spans, &mut edits, translator, check, budget, widths,
+                    )?;
                 }
                 if matches!(name.as_str(), "w:r" | "a:r") {
                     run_styles.pop();
@@ -355,7 +416,9 @@ fn xml_limited(
             _ => {}
         }
     }
-    flush(input, &mut spans, &mut edits, translator, check, budget)?;
+    flush(
+        input, &mut spans, &mut edits, translator, check, budget, widths,
+    )?;
     let removed: usize = edits.iter().map(|(range, _)| range.len()).sum();
     let added: usize = edits.iter().map(|(_, text)| text.len()).sum();
     let length = data
@@ -383,6 +446,7 @@ fn flush(
     translator: &mut impl FnMut(&str) -> Result<String>,
     check: &mut impl FnMut() -> Result<()>,
     budget: &Budget,
+    widths: &mut (f32, f32),
 ) -> Result<()> {
     check()?;
     if spans.is_empty() {
@@ -416,6 +480,8 @@ fn flush(
         );
         // Service-added newlines must never replace structural Word breaks/tabs.
         let translated = translated.trim().replace(['\r', '\n', '\t'], " ");
+        widths.0 += width(trimmed);
+        widths.1 += width(&translated);
         let leading = &original[..original.len() - original.trim_start().len()];
         let trailing = &original[original.trim_end().len()..];
         budget.charge(leading.len() + translated.len() + trailing.len())?;
@@ -434,9 +500,153 @@ fn flush(
                 format!("{tag}{}", quick_xml::escape::escape(text)),
             ));
         }
+    } else {
+        // Untranslated text (numbers) takes the same room before and after.
+        widths.0 += width(trimmed);
+        widths.1 += width(trimmed);
     }
     spans.clear();
     Ok(())
+}
+
+/// A rough width of text in em, to compare a translation with its source. No font is
+/// read: narrow, wide, capital, Cyrillic and full-width characters get typical widths.
+fn width(text: &str) -> f32 {
+    text.chars()
+        .map(|c| match c {
+            c if c.is_whitespace() => 0.28,
+            'i' | 'I' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ':' | ';' | '\'' | '!' | '|'
+            | '(' | ')' | '[' | ']' | '-' | '"' => 0.3,
+            'm' | 'w' | 'M' | 'W' | 'Ж' | 'Ш' | 'Щ' | 'Ю' | 'М' | 'Ы' | 'Ф' | 'ж' | 'ш' | 'щ'
+            | 'ю' | 'м' | 'ы' | 'ф' | '@' | '%' => 0.85,
+            '\u{2e80}'..='\u{9fff}'
+            | '\u{ac00}'..='\u{d7af}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{ff00}'..='\u{ffef}' => 1.,
+            c if c.is_uppercase() => 0.68,
+            '\u{400}'..='\u{52f}' => 0.56,
+            _ => 0.53,
+        })
+        .sum()
+}
+
+/// How a longer translation keeps the room of its source: characters are narrowed to at
+/// most 90 % and the rest comes from a smaller font (by the square root, as a smaller
+/// font also lowers the lines). Returns (character scale, font scale), or None when the
+/// translation is not noticeably longer.
+fn fit(widths: (f32, f32)) -> Option<(f32, f32)> {
+    let ratio = widths.0 / widths.1.max(1.);
+    if widths.0 <= 0. || ratio >= 0.97 {
+        return None;
+    }
+    let condense = ratio.max(0.9);
+    Some((condense, (ratio / condense).sqrt().max(0.75)))
+}
+
+/// Multiplies every font size (`w:sz`, `w:szCs`) in a Word part by `shrink`.
+fn scale_sizes(xml: &str, shrink: f32) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = ["<w:sz ", "<w:szCs "]
+        .iter()
+        .filter_map(|tag| rest.find(tag))
+        .min()
+    {
+        let end = at + rest[at..].find('>').unwrap_or(rest.len() - at);
+        let tag = &rest[at..end];
+        out.push_str(&rest[..at]);
+        let value = tag.find("w:val=\"").map(|v| v + 7).and_then(|start| {
+            let digits = tag[start..].bytes().take_while(u8::is_ascii_digit).count();
+            let size: f32 = tag[start..start + digits].parse().ok()?;
+            Some((start, digits, ((size * shrink).round() as u32).max(2)))
+        });
+        match value {
+            Some((start, digits, size)) => {
+                out.push_str(&tag[..start]);
+                out.push_str(&size.to_string());
+                out.push_str(&tag[start + digits..]);
+            }
+            None => out.push_str(tag),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Applies the fit to `word/styles.xml`: the document defaults get the character scale
+/// and, where they name no size, the standard 10 pt, then every size is scaled.
+fn fit_styles(xml: &str, condense: f32, shrink: f32) -> String {
+    let scale = format!("<w:w w:val=\"{}\"/>", (condense * 100.).round() as u32);
+    let size = "<w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/>";
+    let (open, close) = ("<w:docDefaults>", "</w:docDefaults>");
+    let defaults = xml
+        .find(open)
+        .and_then(|start| Some(start..start + xml[start..].find(close)? + close.len()));
+    let old = defaults.clone().map_or("", |range| &xml[range]);
+    let inner = old
+        .find("<w:rPrDefault><w:rPr>")
+        .and_then(|start| Some(start + 21..start + old[start..].find("</w:rPr>")?));
+    let new = match inner {
+        // Existing defaults: add what is missing, keep the rest.
+        Some(inner) => {
+            let has = |tag: &str| old[inner.clone()].contains(tag);
+            let mut add = String::new();
+            if !has("<w:w ") {
+                add.push_str(&scale);
+            }
+            if !has("<w:sz ") {
+                add.push_str(size);
+            }
+            // Word writes run properties in a fixed order: before the first later one.
+            let at = [
+                "<w:kern ",
+                "<w:position ",
+                "<w:sz ",
+                "<w:szCs ",
+                "<w:highlight ",
+                "<w:u ",
+                "<w:effect ",
+                "<w:bdr ",
+                "<w:shd ",
+                "<w:fitText ",
+                "<w:vertAlign ",
+                "<w:rtl",
+                "<w:cs",
+                "<w:em ",
+                "<w:lang ",
+                "<w:eastAsianLayout ",
+                "<w:specVanish",
+            ]
+            .iter()
+            .filter_map(|tag| old[inner.clone()].find(tag))
+            .min()
+            .map_or(inner.end, |at| inner.start + at);
+            format!("{}{add}{}", &old[..at], &old[at..])
+        }
+        None => {
+            let run = format!("<w:rPrDefault><w:rPr>{scale}{size}</w:rPr></w:rPrDefault>");
+            // Paragraph defaults follow the run defaults.
+            let keep = old
+                .find("<w:pPrDefault")
+                .map_or("", |start| &old[start..old.len() - close.len()]);
+            format!("{open}{run}{keep}{close}")
+        }
+    };
+    let merged = match defaults {
+        Some(range) => format!("{}{new}{}", &xml[..range.start], &xml[range.end..]),
+        // No defaults yet: they are the first child of the styles element.
+        None => match xml
+            .find("<w:styles")
+            .and_then(|s| Some(s + xml[s..].find('>')? + 1))
+        {
+            Some(at) if !xml[..at].ends_with("/>") => {
+                format!("{}{new}{}", &xml[..at], &xml[at..])
+            }
+            _ => xml.to_owned(),
+        },
+    };
+    scale_sizes(&merged, shrink)
 }
 
 fn preserve_space_tag(source: &str) -> Result<String> {
@@ -478,6 +688,7 @@ mod tests {
                 },
                 &Budget::new(),
                 &mut 0,
+                &mut (0., 0.),
             );
             assert!(result.unwrap_err().to_string().contains("cancelled"));
             assert_eq!(visits, stop);
@@ -504,6 +715,7 @@ mod tests {
             &mut || Ok(()),
             &budget,
             &mut 0,
+            &mut (0., 0.),
         );
         assert!(result.unwrap_err().to_string().contains("128 MB"));
         assert!(calls > 0 && calls < 20);
@@ -823,6 +1035,81 @@ mod tests {
 #[cfg(test)]
 mod security_regressions {
     use super::*;
+    #[test]
+    fn longer_word_translations_get_narrower_and_smaller_text() {
+        // Not noticeably longer: nothing changes.
+        assert_eq!(fit((100., 102.)), None);
+        assert_eq!(fit((0., 50.)), None);
+        // A little longer: narrower characters only. Much longer: also a smaller font.
+        assert_eq!(fit((92., 100.)), Some((0.92, 1.)));
+        let (condense, shrink) = fit((72.9, 100.)).unwrap();
+        assert!(condense == 0.9 && (shrink - 0.9).abs() < 0.001, "{shrink}");
+        assert_eq!(fit((1., 100.)), Some((0.9, 0.75)));
+        // Russian needs more room than English with the same number of letters.
+        assert!(width("Экранный диктор") > 1.1 * width("Screen reader"));
+
+        let styles = |defaults: &str| {
+            format!(
+                r#"<w:styles xmlns:w="x">{defaults}<w:style w:styleId="H"><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style></w:styles>"#
+            )
+        };
+        // Defaults without a size get the standard 10 pt, scaled, in Word's order.
+        let fitted = fit_styles(
+            &styles(
+                r#"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="A"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>"#,
+            ),
+            0.9,
+            0.9,
+        );
+        assert!(fitted.contains(
+            r#"<w:rFonts w:ascii="A"/><w:w w:val="90"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault/>"#
+        ), "{fitted}");
+        assert!(fitted.contains(r#"<w:b/><w:sz w:val="29"/><w:szCs w:val="29"/>"#));
+        // A size that is there is scaled once, not replaced.
+        let fitted = fit_styles(
+            &styles(
+                r#"<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>"#,
+            ),
+            0.9,
+            0.9,
+        );
+        assert!(
+            fitted.contains(r#"<w:rPr><w:w w:val="90"/><w:sz w:val="20"/></w:rPr>"#),
+            "{fitted}"
+        );
+        // No defaults at all: they become the first child.
+        let fitted = fit_styles(&styles(""), 0.95, 1.);
+        assert!(fitted.starts_with(
+            r#"<w:styles xmlns:w="x"><w:docDefaults><w:rPrDefault><w:rPr><w:w w:val="95"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults><w:style"#
+        ), "{fitted}");
+    }
+    #[test]
+    fn word_documents_are_fitted_only_when_the_translation_is_longer() -> Result<()> {
+        let styles = br#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="H"><w:rPr><w:sz w:val="40"/></w:rPr></w:style></w:styles>"#;
+        let header = br#"<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Page</w:t></w:r></w:p></w:hdr>"#;
+        let input = package(
+            "docx",
+            &[("word/styles.xml", styles), ("word/header1.xml", header)],
+        );
+        let part = |bytes: Vec<u8>, name: &str| -> Result<String> {
+            let mut text = String::new();
+            zip::ZipArchive::new(Cursor::new(bytes))?
+                .by_name(name)?
+                .read_to_string(&mut text)?;
+            Ok(text)
+        };
+        let same = translate(input.clone(), "docx", |text| Ok(text.to_owned()))?;
+        assert_eq!(part(same.clone(), "word/styles.xml")?.as_bytes(), styles);
+        assert!(part(same, "word/header1.xml")?.contains(r#"<w:sz w:val="24"/>"#));
+        let longer = translate(input, "docx", |text| Ok(format!("{text} {text}")))?;
+        let fitted = part(longer.clone(), "word/styles.xml")?;
+        assert!(
+            fitted.contains(r#"<w:w w:val="90"/>"#) && fitted.contains(r#"<w:sz w:val="30"/>"#),
+            "{fitted}"
+        );
+        assert!(part(longer, "word/header1.xml")?.contains(r#"<w:sz w:val="18"/>"#));
+        Ok(())
+    }
     fn package(ext: &str, extra: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let (main, kind) = if ext == "docx" {
