@@ -72,7 +72,6 @@ fn load() -> Result<Loaded> {
     }
     let mut file = options.open(&path)?;
     file.write_all(&payload)?;
-    file.sync_all()?;
     drop(file);
     let pdfium = Pdfium::new(
         Pdfium::bind_to_library(&path).context("The built-in PDF engine could not be loaded.")?,

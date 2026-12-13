@@ -189,6 +189,8 @@ fn run(
             let mut pending = None;
             let mut requests = 0usize;
             let mut characters = 0usize;
+            let mut seen = std::collections::HashSet::new();
+            let mut total = 0usize;
             loop {
                 check()?;
                 ensure!(start.elapsed() < OVERALL, "PDF processing timed out.");
@@ -196,10 +198,15 @@ fn run(
                     match kind {
                         REQUEST => {
                             let text = receive_text(bytes)?;
-                            requests += 1;
-                            characters += text.chars().count();
+                            // A repeated text counts once, as it is translated once; the
+                            // total stays bounded too.
+                            total += 1;
+                            if seen.insert(text.clone()) {
+                                requests += 1;
+                                characters += text.chars().count();
+                            }
                             ensure!(
-                                requests <= 10_000 && characters <= 300_000,
+                                requests <= 10_000 && characters <= 300_000 && total <= 200_000,
                                 "The PDF contains too many text sections."
                             );
                             let translated = translator(&text)?;

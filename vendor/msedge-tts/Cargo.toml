@@ -71,7 +71,7 @@ features = ["gzip", "json", "rustls-no-provider", "platform-verifier"]
 version = "0.12"
 optional = true
 default-features = false
-features = ["gzip", "json", "rustls-tls"]
+features = ["gzip", "json", "rustls-tls-native-roots-no-provider"]
 
 [dependencies.async-compat]
 version = "0.2.5"
@@ -81,7 +81,7 @@ optional = true
 version = "0.23.40"
 optional = true
 default-features = false
-features = ["ring", "std", "tls12"]
+features = ["aws_lc_rs", "std", "tls12"]
 
 [dependencies.rustls-platform-verifier]
 version = "0.7.1"
@@ -125,6 +125,6 @@ optional = true
 version = "0.26.4"
 optional = true
 default-features = false
-features = ["ring", "tls12"]
+features = ["aws_lc_rs", "tls12"]
 
 

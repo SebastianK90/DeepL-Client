@@ -58,6 +58,7 @@ pub struct DictionaryClient {
 }
 impl DictionaryClient {
     pub fn new() -> Result<Self> {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         Ok(Self {
             http: reqwest::Client::builder()
                 .https_only(true)
@@ -524,6 +525,7 @@ mod tests {
                 .unwrap();
                 let _ = stream.write_all(&body);
             });
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
             reqwest::Client::new()
                 .get(format!("http://{address}"))
                 .send()

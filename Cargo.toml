@@ -1,6 +1,6 @@
 [package]
 name = "deepl-client"
-version = "0.1.32"
+version = "0.1.33"
 edition = "2024"
 license = "MIT"
 description = "Independent Windows and Linux desktop translation client with Quick Assist, local OCR and document translation"
@@ -27,7 +27,7 @@ async-trait = "0.1"
 arboard = { version = "3", features = ["wayland-data-control"] }
 directories = "6"
 keyring = { version = "3", features = ["windows-native", "sync-secret-service"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "cookies", "gzip"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots-no-provider", "cookies", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 quick-xml = "0.42"

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.33 — 2026-12-13
+
+- The document limits (300,000 characters, 10,000 text sections) count a repeated text once, as it is sent once. Since 0.1.32 link texts counted on top of their paragraphs, so link-heavy PDFs hit the limit early.
+- One TLS crypto library instead of two: everything uses aws-lc-rs (which supports post-quantum key exchange); ring is no longer linked.
+- HTTPS requests trust the certificate store of the operating system instead of a bundled certificate list, like the speech connection already did.
+- Updated five dependency versions that were yanked upstream (serde, serde_core, serde_derive, pin-project-lite, async-executor).
+- The PDF engine is unpacked without forcing a disk sync.
+
 ## 0.1.32 — 2026-12-12
 
 - Links in translated PDF paragraphs follow their words: the clickable area moves to the translated link text and the link underline is drawn below it again, instead of staying over other words and losing the underline. Link texts are translated with the rest to find them in the paragraph; a link that is not found stays where it was.

@@ -101,13 +101,14 @@ fn translate_in_batches(
         bytes.clone(),
         extension,
         |text| {
-            characters += text.chars().count();
-            completed += 1;
-            anyhow::ensure!(
-                characters <= 300_000 && completed <= 10_000,
-                "Document exceeds 300,000 characters or 10,000 text sections."
-            );
+            // A repeated text is sent once, so it counts once.
             if seen.insert(text.to_owned()) {
+                characters += text.chars().count();
+                completed += 1;
+                anyhow::ensure!(
+                    characters <= 300_000 && completed <= 10_000,
+                    "Document exceeds 300,000 characters or 10,000 text sections."
+                );
                 pending.push(text.to_owned());
             }
             Ok(text.to_owned())
@@ -144,7 +145,7 @@ fn translate_in_batches(
         progress(start, sent_characters);
     }
     // Pass 2 writes the document from the cache; misses still go out one by one.
-    let (mut completed, mut characters) = (0, 0);
+    let (mut sections, mut completed) = (completed, 0);
     let output = crate::document::translate_cancellable(
         bytes,
         extension,
@@ -153,14 +154,15 @@ fn translate_in_batches(
                 !cancel.load(Ordering::Acquire),
                 "Document translation cancelled."
             );
-            characters += text.chars().count();
-            anyhow::ensure!(
-                characters <= 300_000 && completed < 10_000,
-                "Document exceeds 300,000 characters or 10,000 text sections."
-            );
             let translated = if let Some(value) = cache.get(text) {
                 String::clone(value)
             } else {
+                characters += text.chars().count();
+                sections += 1;
+                anyhow::ensure!(
+                    characters <= 300_000 && sections <= 10_000,
+                    "Document exceeds 300,000 characters or 10,000 text sections."
+                );
                 let request = TranslationRequest {
                     text: text.into(),
                     ..template.clone()
@@ -536,12 +538,8 @@ mod tests {
             Ok(texts.iter().map(|text| text.to_uppercase()).collect())
         }
     }
-    #[test]
-    fn documents_are_translated_in_batches_of_fifty_without_single_requests() {
-        use std::io::{Read, Write};
-        let paragraphs: String = (1..=60)
-            .map(|i| format!("<w:p><w:r><w:t>Absatz {}</w:t></w:r></w:p>", "x".repeat(i)))
-            .collect();
+    fn docx(paragraphs: &str) -> Vec<u8> {
+        use std::io::Write;
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         for (name, data) in [
             (
@@ -556,7 +554,62 @@ mod tests {
             zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
             zip.write_all(data.as_bytes()).unwrap();
         }
-        let input = zip.finish().unwrap().into_inner();
+        zip.finish().unwrap().into_inner()
+    }
+    fn template() -> TranslationRequest {
+        TranslationRequest {
+            text: String::new(),
+            source: "DE".into(),
+            target: "EN-GB".into(),
+            style: WritingStyle::Default,
+        }
+    }
+    #[test]
+    fn repeated_texts_count_once_against_the_document_limits() {
+        // 400,000 characters in all, but one text of 4,000 sent once.
+        let paragraph = format!("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", "wort ".repeat(800));
+        let provider = Counting::default();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (_, completed) = translate_in_batches(
+            docx(&paragraph.repeat(100)),
+            "docx",
+            &provider,
+            &template(),
+            runtime.handle(),
+            &AtomicBool::new(false),
+            None,
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(
+            (completed, provider.batches.lock().unwrap().as_slice()),
+            (100, &[1][..])
+        );
+        // Eighty different texts of that size are over the limit.
+        let different: String = (0..80)
+            .map(|i| paragraph.replacen("wort", &format!("wort{i}"), 1))
+            .collect();
+        assert!(
+            translate_in_batches(
+                docx(&different),
+                "docx",
+                &provider,
+                &template(),
+                runtime.handle(),
+                &AtomicBool::new(false),
+                None,
+                |_, _| {},
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn documents_are_translated_in_batches_of_fifty_without_single_requests() {
+        use std::io::Read;
+        let paragraphs: String = (1..=60)
+            .map(|i| format!("<w:p><w:r><w:t>Absatz {}</w:t></w:r></w:p>", "x".repeat(i)))
+            .collect();
+        let input = docx(&paragraphs);
         let provider = Counting::default();
         let template = TranslationRequest {
             text: String::new(),

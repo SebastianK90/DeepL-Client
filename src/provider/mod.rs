@@ -46,6 +46,8 @@ pub trait TranslationProvider: Send + Sync {
 }
 
 pub fn client(web: bool) -> Result<Client, ProviderError> {
+    // reqwest is built without a TLS provider of its own; one provider for the whole app.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     Ok(Client::builder()
         .https_only(true)
         .cookie_store(web)
