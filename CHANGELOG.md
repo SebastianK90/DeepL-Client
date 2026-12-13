@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.36 — 2026-12-13
+
+- The font fit of longer Word translations no longer falls short for moderately longer languages (Italian): font sizes are rounded down instead of to the nearest half-point, where a small shrink was lost entirely, and the fit keeps 5 % spare room for table cells and columns that wrap earlier than running text.
+
 ## 0.1.35 — 2026-12-13
 
 - Word documents keep their length when the translation is longer than the source: instead of letting the text run over (which pushed text past page breaks and left nearly empty pages), characters are narrowed to at most 90 % and the font is made a little smaller for the whole document, through the document defaults and styles. Documents whose translation is not longer stay untouched.

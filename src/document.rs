@@ -539,11 +539,15 @@ fn fit(widths: (f32, f32)) -> Option<(f32, f32)> {
     if widths.0 <= 0. || ratio >= 0.97 {
         return None;
     }
+    // A little spare room: the width is an estimate, and narrow table cells and
+    // columns wrap earlier than running text.
+    let ratio = ratio * 0.95;
     let condense = ratio.max(0.9);
     Some((condense, (ratio / condense).sqrt().max(0.75)))
 }
 
-/// Multiplies every font size (`w:sz`, `w:szCs`) in a Word part by `shrink`.
+/// Multiplies every font size (`w:sz`, `w:szCs`) in a Word part by `shrink`, rounding
+/// down: sizes are whole half-points, and rounding up would lose a small shrink.
 fn scale_sizes(xml: &str, shrink: f32) -> String {
     let mut out = String::with_capacity(xml.len());
     let mut rest = xml;
@@ -558,7 +562,7 @@ fn scale_sizes(xml: &str, shrink: f32) -> String {
         let value = tag.find("w:val=\"").map(|v| v + 7).and_then(|start| {
             let digits = tag[start..].bytes().take_while(u8::is_ascii_digit).count();
             let size: f32 = tag[start..start + digits].parse().ok()?;
-            Some((start, digits, ((size * shrink).round() as u32).max(2)))
+            Some((start, digits, ((size * shrink).floor() as u32).max(2)))
         });
         match value {
             Some((start, digits, size)) => {
@@ -1041,9 +1045,11 @@ mod security_regressions {
         assert_eq!(fit((100., 102.)), None);
         assert_eq!(fit((0., 50.)), None);
         // A little longer: narrower characters only. Much longer: also a smaller font.
-        assert_eq!(fit((92., 100.)), Some((0.92, 1.)));
-        let (condense, shrink) = fit((72.9, 100.)).unwrap();
-        assert!(condense == 0.9 && (shrink - 0.9).abs() < 0.001, "{shrink}");
+        let near =
+            |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.001 && (a.1 - b.1).abs() < 0.001;
+        assert!(near(fit((96., 100.)).unwrap(), (0.912, 1.)));
+        // 5 % spare room: 81 % of the width is wanted here, 90 % x 0.949 squared.
+        assert!(near(fit((85.3, 100.)).unwrap(), (0.9, 0.949)));
         assert_eq!(fit((1., 100.)), Some((0.9, 0.75)));
         // Russian needs more room than English with the same number of letters.
         assert!(width("Экранный диктор") > 1.1 * width("Screen reader"));
@@ -1064,7 +1070,7 @@ mod security_regressions {
         assert!(fitted.contains(
             r#"<w:rFonts w:ascii="A"/><w:w w:val="90"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault/>"#
         ), "{fitted}");
-        assert!(fitted.contains(r#"<w:b/><w:sz w:val="29"/><w:szCs w:val="29"/>"#));
+        assert!(fitted.contains(r#"<w:b/><w:sz w:val="28"/><w:szCs w:val="28"/>"#));
         // A size that is there is scaled once, not replaced.
         let fitted = fit_styles(
             &styles(
@@ -1074,7 +1080,7 @@ mod security_regressions {
             0.9,
         );
         assert!(
-            fitted.contains(r#"<w:rPr><w:w w:val="90"/><w:sz w:val="20"/></w:rPr>"#),
+            fitted.contains(r#"<w:rPr><w:w w:val="90"/><w:sz w:val="19"/></w:rPr>"#),
             "{fitted}"
         );
         // No defaults at all: they become the first child.
