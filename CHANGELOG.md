@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The API key store uses keyring-core with the Windows and Secret Service store crates, replacing keyring 3, which gets no further releases. Saved keys stay readable: both stores keep the entry naming and encoding of keyring 3. On Linux the key now travels encrypted over D-Bus.
+
 ## 0.1.42 — 2026-12-14
 
 - Dependencies updated to their current versions (about 130 packages), including the open dependency updates for ureq 3.6.0, pdfium-render 0.9.7, rustls 0.23.49 and chrono 0.4.46.

@@ -56,7 +56,7 @@ impl ApiProvider {
                 .map_err(|e| ProviderError::Keyring(e.to_string()))?
                 .get_password()
                 .map_err(|e| match e {
-                    keyring::Error::NoEntry => ProviderError::MissingKey,
+                    keyring_core::Error::NoEntry => ProviderError::MissingKey,
                     other => ProviderError::Keyring(other.to_string()),
                 })
         })

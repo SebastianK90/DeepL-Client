@@ -524,7 +524,7 @@ async fn delete_api_key() -> Result<(), String> {
     tokio::task::spawn_blocking(|| {
         let e = key_entry().map_err(|e| e.to_string())?;
         match e.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
         }
     })

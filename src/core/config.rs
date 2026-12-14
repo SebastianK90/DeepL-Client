@@ -253,8 +253,17 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
 
 pub const CONFIG_RECOVERY_NOTICE: &str = "Settings were invalid and were backed up as config.toml.broken. The app is starting with default settings.";
 
-pub fn key_entry() -> Result<keyring::Entry> {
-    Ok(keyring::Entry::new(
+/// Finds the entry keyring 3 wrote: both stores keep its naming and encoding.
+pub fn key_entry() -> Result<keyring_core::Entry> {
+    // Connected on first use, so a missing key store fails this call instead of the start.
+    if keyring_core::get_default_store().is_none() {
+        #[cfg(target_os = "windows")]
+        let store = windows_native_keyring_store::Store::new()?;
+        #[cfg(target_os = "linux")]
+        let store = dbus_secret_service_keyring_store::Store::new()?;
+        keyring_core::set_default_store(store);
+    }
+    Ok(keyring_core::Entry::new(
         "dev.local.deepl-client",
         "deepl-api-key",
     )?)
