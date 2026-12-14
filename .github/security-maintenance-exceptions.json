@@ -1,13 +1,5 @@
 [
   {
-    "name": "proc-macro-error",
-    "version": "1.0.4",
-    "advisory": "RUSTSEC-2024-0370",
-    "kind": "unmaintained",
-    "expires": "2027-02-01",
-    "reason": "Transitive GTK macro dependency; migrate when the supported GTK/Tauri stack removes it."
-  },
-  {
     "name": "ttf-parser",
     "version": "0.25.1",
     "advisory": "RUSTSEC-2026-0192",
@@ -17,7 +9,7 @@
   },
   {
     "name": "chrono",
-    "version": "0.4.45",
+    "version": "0.4.46",
     "advisory": "RUSTSEC-2026-0543",
     "kind": "unmaintained",
     "expires": "2027-02-01",

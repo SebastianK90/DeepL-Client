@@ -1,6 +1,6 @@
 [package]
 name = "deepl-client"
-version = "0.1.41"
+version = "0.1.42"
 edition = "2024"
 license = "MIT"
 description = "Independent Windows and Linux desktop translation client with Quick Assist, local OCR and document translation"
@@ -8,7 +8,6 @@ publish = false
 
 [workspace]
 members = ["vendor/msedge-tts"]
-exclude = ["vendor/glib"]
 default-members = ["."]
 resolver = "3"
 
@@ -27,7 +26,7 @@ async-trait = "0.1"
 arboard = { version = "3", features = ["wayland-data-control"] }
 directories = "6"
 keyring = { version = "3", features = ["windows-native", "sync-secret-service"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots-no-provider", "cookies", "gzip"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls", "cookies", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 quick-xml = "0.42"
@@ -48,7 +47,7 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphi
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
-gtk = "0.18"
+gtk = "0.19"
 image = { version = "0.25", default-features = false, features = ["png"] }
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "file_chooser", "global_shortcuts", "screenshot"] }
 x11rb = { version = "0.14", features = ["xinput"] }
@@ -64,7 +63,6 @@ panic = "abort"
 strip = true
 
 [patch.crates-io]
-glib = { path = "vendor/glib" }
 msedge-tts = { path = "vendor/msedge-tts" }
 
 [package.metadata.appimage]

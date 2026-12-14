@@ -46,7 +46,7 @@ For Quick Assist position restoration and pointer placement on KDE Wayland, inst
 For the supported AppImage packaging route:
 
 ```sh
-cargo install tauri-cli --version '=2.12.4' --locked
+cargo install tauri-cli --version '=2.13.1' --locked
 bash scripts/build-appimage.sh
 ```
 
@@ -62,13 +62,10 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --workspace --no-default-features --bins --lib
 cargo test --locked document::pdf::tests -- --ignored --skip replay_private --skip inspect_private --test-threads=1
 node scripts/check-i18n.mjs
-node scripts/check-glib-backport.cjs
 node scripts/desktop-entry-check.cjs
 ```
 
 The workspace test command selects the actual Tokio-based TTS configuration. Optional vendor runtimes, proxy features and vendor documentation examples are outside that check. PDF tests need the embedded engine and system replacement fonts. Ignored private inspection/replay helpers require explicitly supplied local paths and never call a network provider; they are intentionally skipped in CI.
-
-Linux uses a source-compatible GLib 0.18.5 backport of RUSTSEC-2024-0429, selected through the root Cargo patch. Verify the reviewed source and resolved path with `node scripts/check-glib-backport.cjs`, and run `cargo test --release --locked glib_string_variant_iterator_handles_both_directions_and_unicode`. Optimization is necessary to reproduce the original bug. The upstream library code differs in only the two pointer-mutability lines documented in `vendor/glib/PATCHES.md`. A version-only advisory scan may still flag 0.18.5; the verified backport is the remediation, not an unrelated package upgrade or blanket advisory suppression.
 
 Browser UI checks in `scripts/*-check.cjs` require Playwright and its Chromium browser. Install tooling in an ignored directory rather than adding runtime frontend dependencies:
 

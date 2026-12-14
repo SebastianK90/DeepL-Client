@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.42 — 2026-12-14
+
+- Dependencies updated to their current versions (about 130 packages), including the open dependency updates for ureq 3.6.0, pdfium-render 0.9.7, rustls 0.23.49 and chrono 0.4.46.
+- Tauri 2.13.1 with the GTK 0.19 bindings. This brings GLib 0.22, which contains the fix for RUSTSEC-2024-0429, so the vendored GLib 0.18.5 backport and its checks are removed. The unmaintained proc-macro-error is gone with it.
+- reqwest 0.13, which uses the system certificate store and aws-lc-rs by default.
+- Not updated: keyring stays on 3.x. Version 4 replaces the credential store interface; moving the saved API key needs testing on real Windows and Linux key stores.
+
 ## 0.1.41 — 2026-12-14
 
 - Editor: when a text was already in the target language and was translated into another language instead, the target button above the result now names that language, as Quick Assist already did. Before, it kept showing the chosen target while the result was in another language.

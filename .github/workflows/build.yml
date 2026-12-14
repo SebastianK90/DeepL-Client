@@ -92,15 +92,11 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests including Linux OCR pipe, timeout, output cap and process cleanup
         run: cargo test --locked --workspace --no-default-features --bins --lib
-      - name: Verify reviewed GLib security backport and dependency resolution
-        run: node scripts/check-glib-backport.cjs
       - name: PDF layout regressions (serial native engine; synthetic fixtures only)
         run: cargo test --locked document::pdf::tests -- --ignored --skip replay_private --skip inspect_private --test-threads=1
       - run: node scripts/check-i18n.mjs
-      - name: PDF roundtrip and the optimized GLib backport
-        run: |
-          cargo test --locked pdf_roundtrip_preserves -- --ignored
-          cargo test --release --locked glib_string_variant_iterator_handles_both_directions_and_unicode
+      - name: PDF roundtrip
+        run: cargo test --locked pdf_roundtrip_preserves -- --ignored
   linux-package:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-22.04
@@ -140,7 +136,7 @@ jobs:
           target/release/deepl-client --verify-pdf-worker
       - name: Install Tauri packager
         run: |
-          cargo install tauri-cli --version '=2.12.4' --locked --root .tools/tauri-cli
+          cargo install tauri-cli --version '=2.13.1' --locked --root .tools/tauri-cli
           echo "$PWD/.tools/tauri-cli/bin" >> "$GITHUB_PATH"
       - name: Build and inspect single-file AppImage with bundled OCR and media
         run: bash scripts/build-appimage.sh

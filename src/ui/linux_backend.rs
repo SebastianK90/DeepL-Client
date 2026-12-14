@@ -79,8 +79,7 @@ mod tests {
 
     #[test]
     fn glib_string_variant_iterator_handles_both_directions_and_unicode() {
-        // Run this in the optimized profile too: RUSTSEC-2024-0429 can disappear
-        // in debug builds because the C out-pointer write happens to survive.
+        // Guards against a return of RUSTSEC-2024-0429 (fixed upstream since GLib 0.20).
         let values = ["", "Grüße", "日本語", "middle", "last"];
         let variant = values.to_variant();
         assert_eq!(

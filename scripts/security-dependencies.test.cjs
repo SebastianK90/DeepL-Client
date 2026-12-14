@@ -15,10 +15,4 @@ if(scanner) {
   for(const change of [{version:'1.2.4'},{name:'other'},{advisory:'other'},{expires:'2026-11-01'}]) assert.equal(assessFinding(pkg,maintenance,[{...exception,...change}],{today:'2026-11-02'}),'block');
  });
  test('maintenance exception cannot hide a security vulnerability',()=>assert.equal(assessFinding(pkg,{...maintenance,affected:[]},[exception],{today:'2026-11-02'}),'block'));
- test('GLib advisory requires verified backport and exact version',()=>{
-  const advisory={id:'GHSA-wrw7-89jp-8q8g',aliases:['RUSTSEC-2024-0429']};
-  assert.equal(assessFinding({name:'glib',version:'0.18.5'},advisory,[],{backportVerified:true}),'backport');
-  assert.equal(assessFinding({name:'glib',version:'0.18.5'},advisory,[],{}),'block');
-  assert.equal(assessFinding({name:'glib',version:'0.18.4'},advisory,[],{backportVerified:true}),'block');
- });
 }

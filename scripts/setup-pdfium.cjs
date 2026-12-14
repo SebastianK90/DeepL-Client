@@ -28,7 +28,6 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
  append(path.join(dir,'LICENSE'));
  const walk=folder=>{for(const name of fs.readdirSync(folder).sort()){const file=path.join(folder,name);if(fs.statSync(file).isDirectory())walk(file);else append(file);}};
  walk(path.join(dir,'licenses'));append('vendor/msedge-tts/LICENSE');
- if(platform==='linux'){append('vendor/glib/COPYRIGHT');append('vendor/glib/LICENSE');append('vendor/glib/PATCHES.md');}
  fs.writeFileSync(path.join(dir,'licenses.br'),compress(Buffer.from(notices)));
  console.log(`PDFium ${version} embedded payload prepared: ${raw.length} -> ${packed.length} bytes.`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

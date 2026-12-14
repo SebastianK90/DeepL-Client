@@ -68,10 +68,10 @@ default-features = false
 features = ["gzip", "json", "rustls-no-provider", "platform-verifier"]
 
 [dependencies.reqwest]
-version = "0.12"
+version = "0.13"
 optional = true
 default-features = false
-features = ["gzip", "json", "rustls-tls-native-roots-no-provider"]
+features = ["gzip", "json", "rustls"]
 
 [dependencies.async-compat]
 version = "0.2.5"

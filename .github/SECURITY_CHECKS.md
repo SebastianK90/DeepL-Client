@@ -7,17 +7,11 @@ all target platforms. The scanner has no third-party npm dependencies.
 Network errors, incomplete results, new advisories, and expired exceptions
 fail the job. This checks published advisories; it is not a source-code audit.
 
-Before scanning, `scripts/check-glib-backport.cjs` verifies the reviewed GLib
-0.18.5 fix against its pinned source digest and Cargo's actual resolved local
-source. Only RUSTSEC-2024-0429 and its GHSA alias are accepted for that exact
-verified backport. Changing the local source or using another GLib version
-requires review. The Linux build also runs the optimized iterator regression.
-See `vendor/glib/BACKPORT.json` for the registry archive digest, upstream fix,
-and patched file digest. No global GLib advisory ignore is configured.
-
-The three entries in `security-maintenance-exceptions.json` acknowledge
-unmaintained dependencies. The GTK/font entries were reviewed on 2026-11-02;
-chrono was reviewed on 2026-11-17 as detailed below. The ashpd/zbus update on
+The two entries in `security-maintenance-exceptions.json` acknowledge
+unmaintained dependencies. The font entry was reviewed on 2026-11-02;
+chrono was reviewed on 2026-11-17 as detailed below. The Tauri 2.13 update on
+2026-12-14 moved to GLib 0.22, which removed the vendored GLib 0.18.5 backport
+and the GTK macro exception. The ashpd/zbus update on
 2026-11-11 removed three obsolete D-Bus maintenance exceptions. Each entry binds one advisory,
 crate, and exact version and expires on 2027-02-01. These entries cannot suppress
 a vulnerability or unsoundness advisory. Update or migrate the dependency and
@@ -25,7 +19,7 @@ remove its entry, or review and document an extension before expiry. The reason
 for each pending migration is recorded with the entry. GTK ecosystem changes
 require compatibility testing; PDF font parsing changes require layout tests.
 
-The chrono 0.4.45 allowance was reviewed on 2026-11-17 for the newly reported
+The chrono allowance (now for 0.4.46) was reviewed on 2026-11-17 for the newly reported
 maintenance-only RUSTSEC-2026-0543 advisory. PDFium's date metadata API and the
 vendored speech client both require chrono; disabling its optional features or
 replacing only the speech timestamp formatter would not remove it. There is no
@@ -36,7 +30,7 @@ with supported PDFium/date APIs rather than introducing a partial local date shi
 `node scripts/security-supply-chain.cjs` rejects floating Action references,
 floating Node/Rust versions, and unpinned or unlocked `cargo install` commands
 in workflows. All current Actions use full commits resolved from their official
-repositories. Node is 22.23.4, Rust is 1.99.1, and the Tauri packager is 2.12.4.
+repositories. Node is 22.23.4, Rust is 1.99.1, and the Tauri packager is 2.13.1.
 Dependabot checks Cargo and GitHub Actions weekly, including commit pins.
 These exact tool versions still need deliberate review and updates; this guard
 does not pin hosted runner images or the Ubuntu package repositories.

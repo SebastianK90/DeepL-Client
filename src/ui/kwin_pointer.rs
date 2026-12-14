@@ -128,34 +128,26 @@ async fn query() -> Result<Snapshot, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let sender = Arc::new(Mutex::new(Some(sender)));
     let registration = connection
-        .register_object(
-            &path,
-            &interface,
-            move |_, source, _, _, method, parameters, invocation| {
-                if source != owner || method != "Report" {
-                    invocation.return_dbus_error(
-                        "dev.local.DeepLClient.Error",
-                        "Unexpected pointer sender",
-                    );
-                    return;
-                }
-                let result = parameters
-                    .get::<(String,)>()
-                    .filter(|(s,)| s.len() <= 32768)
-                    .ok_or_else(|| "Invalid pointer payload".to_string())
-                    .and_then(|(s,)| {
-                        serde_json::from_str::<Snapshot>(&s).map_err(|e| e.to_string())
-                    });
-                if let Ok(mut sender) = sender.lock()
-                    && let Some(sender) = sender.take()
-                {
-                    let _ = sender.send(result);
-                }
-                invocation.return_value(Some(&().to_variant()));
-            },
-            |_, _, _, _, _| ().to_variant(),
-            |_, _, _, _, _, _| false,
-        )
+        .register_object(&path, &interface)
+        .method_call(move |_, source, _, _, method, parameters, invocation| {
+            if source != Some(owner.as_str()) || method != "Report" {
+                invocation
+                    .return_dbus_error("dev.local.DeepLClient.Error", "Unexpected pointer sender");
+                return;
+            }
+            let result = parameters
+                .get::<(String,)>()
+                .filter(|(s,)| s.len() <= 32768)
+                .ok_or_else(|| "Invalid pointer payload".to_string())
+                .and_then(|(s,)| serde_json::from_str::<Snapshot>(&s).map_err(|e| e.to_string()));
+            if let Ok(mut sender) = sender.lock()
+                && let Some(sender) = sender.take()
+            {
+                let _ = sender.send(result);
+            }
+            invocation.return_value(Some(&().to_variant()));
+        })
+        .build()
         .map_err(|e| e.to_string())?;
     let result = async {
         let directory = tempfile::tempdir().map_err(|e| e.to_string())?;

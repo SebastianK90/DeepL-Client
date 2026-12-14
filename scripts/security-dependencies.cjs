@@ -1,8 +1,7 @@
-// Scan every locked crate (including vendored backports) against current OSV data.
+// Scan every locked crate (including vendored copies) against current OSV data.
 // No platform filter: Windows and Linux dependencies must both remain covered.
 const fs = require('node:fs');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 function parseLock(text) {
   const packages = text.split(/^\[\[package\]\]\s*$/m).slice(1).map(block => {
@@ -12,9 +11,7 @@ function parseLock(text) {
   if (!packages.length || packages.some(p => !p.name || !p.version)) throw new Error('Invalid or empty Cargo.lock');
   return packages.filter(p => p.name !== 'deepl-client');
 }
-function assessFinding(pkg, advisory, exceptions, {today = new Date().toISOString().slice(0,10), backportVerified = false} = {}) {
-  const ids = [advisory.id, ...(advisory.aliases || [])];
-  if (backportVerified && pkg.name === 'glib' && pkg.version === '0.18.5' && ids.includes('RUSTSEC-2024-0429')) return 'backport';
+function assessFinding(pkg, advisory, exceptions, {today = new Date().toISOString().slice(0,10)} = {}) {
   const affected = advisory.affected || [];
   if (affected.length && affected.every(a => a.database_specific?.informational === 'unmaintained') && exceptions.some(e =>
     e.name === pkg.name && e.version === pkg.version && e.advisory === advisory.id && e.kind === 'unmaintained' &&
@@ -30,8 +27,6 @@ async function request(endpoint, body) {
   return response.json();
 }
 async function main() {
-  // Fail closed before considering the sole security exception.
-  execFileSync(process.execPath, [path.join(__dirname, 'check-glib-backport.cjs')], {cwd:root, stdio:'inherit'});
   const packages = parseLock(fs.readFileSync(path.join(root,'Cargo.lock'),'utf8'));
   const exceptions = JSON.parse(fs.readFileSync(path.join(root,'.github/security-maintenance-exceptions.json'),'utf8'));
   const findings = [];
@@ -46,7 +41,7 @@ async function main() {
         if(!details.has(summary.id)) details.set(summary.id,await request(`vulns/${encodeURIComponent(summary.id)}`));
         const advisory=details.get(summary.id);
         if(advisory.withdrawn) continue;
-        const status=assessFinding(batch[i],advisory,exceptions,{backportVerified:true});
+        const status=assessFinding(batch[i],advisory,exceptions);
         findings.push({package:batch[i],advisory:advisory.id,status,summary:advisory.summary});
       }
     }

@@ -23,5 +23,5 @@ jobs:
         run: node scripts/security-supply-chain.cjs
       - name: Test dependency policy failure cases
         run: node --test scripts/security-dependencies.test.cjs scripts/security-supply-chain.test.cjs
-      - name: Current OSV scan and verified GLib backport
+      - name: Current OSV scan
         run: node scripts/security-dependencies.cjs
