@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.43 — 2026-12-15
+
 - The API key store uses keyring-core with the Windows and Secret Service store crates, replacing keyring 3, which gets no further releases. Saved keys stay readable: both stores keep the entry naming and encoding of keyring 3. On Linux the key now travels encrypted over D-Bus.
 
 ## 0.1.42 — 2026-12-14
