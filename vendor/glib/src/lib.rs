@@ -3,6 +3,9 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![allow(clippy::missing_safety_doc)]
 #![allow(renamed_and_removed_lints)]
+// A frozen vendored copy (0.18.5 plus one reviewed fix): its style hints from newer
+// compilers are not acted on here and hid the warnings of the app itself.
+#![allow(warnings)]
 #![doc = include_str!("../README.md")]
 
 pub use bitflags;

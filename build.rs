@@ -27,11 +27,6 @@ fn main() {
     std::fs::copy(root.join("licenses.br"), out.join("licenses.br"))
         .expect("Run setup-pdfium.cjs to prepare notices");
     println!("cargo:rustc-env=PDFIUM_RAW_BYTES={}", raw.len());
-    println!(
-        "cargo:warning=Embedded PDFium: {} -> {} bytes",
-        raw.len(),
-        std::fs::metadata(compressed).unwrap().len()
-    );
     let mut attributes = tauri_build::Attributes::new();
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
         && std::env::var("CARGO_CFG_TARGET_FEATURE")
