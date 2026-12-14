@@ -100,6 +100,7 @@ async fn decode_result(response: Response, write: bool) -> Result<Translation, P
     Ok(Translation {
         text: item.text,
         detected_source: item.detected_source_language,
+        target: String::new(),
     })
 }
 /// All translations of a request that sent several texts, in order.

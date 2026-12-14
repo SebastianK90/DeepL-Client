@@ -156,7 +156,7 @@ async fn write(
 async fn process_text(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-    request: TranslationRequest,
+    mut request: TranslationRequest,
     mode: WorkMode,
     quick_session: Option<u64>,
 ) -> Result<Translation, String> {
@@ -182,11 +182,29 @@ async fn process_text(
         api = ApiProvider::new(state.api_client.clone());
         &api
     };
-    let result = match mode {
+    let mut result = match mode {
         WorkMode::Translate => provider.translate(&request).await,
         WorkMode::Write => provider.write(&request).await,
     }
     .map_err(|e| e.to_string())?;
+    // Only DeepL tells the language of a text. When automatic detection finds it already
+    // in the target language, the result is the text itself: translate it into another
+    // language instead.
+    if mode == WorkMode::Translate
+        && request.source.eq_ignore_ascii_case("AUTO")
+        && let Some(target) = crate::core::fallback_target(
+            &result.detected_source,
+            &request.target,
+            &config.ui_language,
+        )
+    {
+        request.target = target.clone();
+        result = provider
+            .translate(&request)
+            .await
+            .map_err(|e| e.to_string())?;
+        result.target = target;
+    }
     if let Some(id) = quick_session {
         lock(&state.quick_session)?.complete(id, request.clone(), result.clone(), mode);
     }

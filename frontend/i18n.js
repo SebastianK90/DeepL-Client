@@ -283,6 +283,7 @@ export const messages = [
 ['Mit dem Stern im Verlauf speicherst du Lieblingsübersetzungen.','Use the star in history to save favorites.','Hvězdičkou v historii uložíte oblíbené texty.','Utilisez l’étoile de l’historique pour ajouter des favoris.','履歴の星マークでお気に入りに保存できます。','Usa la stella nella cronologia per salvare i preferiti.'],
 ['Hier findest du deine lokal gespeicherten Übersetzungen.','Find your locally saved texts here.','Zde najdete místně uložené texty.','Retrouvez ici vos textes enregistrés localement.','端末に保存したテキストを表示します。','Qui trovi i testi salvati sul dispositivo.'],
 ['{language} erkannt','{language} detected','Rozpoznaný jazyk: {language}','{language} détecté','{language}を検出','{language} rilevato'],
+['{language} erkannt · übersetzt nach {target}','{language} detected · translated into {target}','Rozpoznaný jazyk: {language} · přeloženo do jazyka: {target}','{language} détecté · traduit en {target}','{language}を検出 · {target}に翻訳','{language} rilevato · tradotto in {target}'],
 ['Wird übersetzt …','Translating …','Překládání …','Traduction en cours…','翻訳中…','Traduzione in corso…'],
 ['Wird verbessert …','Improving …','Vylepšování …','Amélioration en cours…','改善中…','Miglioramento in corso…'],
 ['Den gesamten Übersetzungsverlauf einschließlich Favoriten löschen?','Delete all history, including favorites?','Vymazat celou historii včetně oblíbených?','Supprimer tout l’historique, favoris compris ?','お気に入りを含むすべての履歴を削除しますか？','Eliminare tutta la cronologia, inclusi i preferiti?'],

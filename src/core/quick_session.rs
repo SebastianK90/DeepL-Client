@@ -75,6 +75,7 @@ mod tests {
             Translation {
                 text: "Hallo".into(),
                 detected_source: "EN".into(),
+                target: String::new(),
             },
             WorkMode::Translate,
         );
@@ -87,6 +88,7 @@ mod tests {
             Translation {
                 text: "Old".into(),
                 detected_source: "EN".into(),
+                target: String::new(),
             },
             WorkMode::Translate,
         );
@@ -107,6 +109,7 @@ mod tests {
             Translation {
                 text: "Hallo".into(),
                 detected_source: "EN".into(),
+                target: String::new(),
             },
             WorkMode::Translate,
         );

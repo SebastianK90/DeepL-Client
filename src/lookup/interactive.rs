@@ -244,6 +244,7 @@ impl InteractiveClient {
                 let output = crate::core::Translation {
                     text: session.target.clone(),
                     detected_source: active.request.source_language.clone(),
+                    target: String::new(),
                 };
                 session.request.target_text = session.target.clone();
                 state.session = Some(session);

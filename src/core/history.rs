@@ -226,6 +226,7 @@ mod tests {
                 Translation {
                     text: text.into(),
                     detected_source: "EN".into(),
+                    target: String::new(),
                 },
                 WorkMode::Translate,
             );
@@ -274,6 +275,7 @@ mod security_regressions {
             translation: Translation {
                 text: text.into(),
                 detected_source: "EN".into(),
+                target: String::new(),
             },
             favorite: false,
             mode: Default::default(),
@@ -312,6 +314,7 @@ mod security_regressions {
                 Translation {
                     text,
                     detected_source: "EN".into(),
+                    target: String::new(),
                 },
                 Default::default(),
             );
@@ -325,6 +328,7 @@ mod security_regressions {
             Translation {
                 text: "x".repeat(MAX_ENTRY_BYTES + 1),
                 detected_source: "EN".into(),
+                target: String::new(),
             },
             Default::default(),
         );

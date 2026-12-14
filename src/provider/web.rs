@@ -167,6 +167,7 @@ impl WebProvider {
         let mut result = Translation {
             text: String::new(),
             detected_source: String::new(),
+            target: String::new(),
         };
         let mut sent = false;
         for (piece, separator) in chunks(&request.text, CHUNK_CHARS) {

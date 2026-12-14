@@ -606,6 +606,7 @@ mod tests {
             Ok(crate::core::Translation {
                 text: request.text.to_uppercase(),
                 detected_source: "DE".into(),
+                target: String::new(),
             })
         }
         async fn write(

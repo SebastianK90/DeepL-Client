@@ -105,6 +105,40 @@ pub const LANGUAGES: &[&str] = &[
 pub struct Translation {
     pub text: String,
     pub detected_source: String,
+    /// Set when another target than the requested one was used (see `fallback_target`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
+}
+
+/// Where to translate instead when automatic detection finds the text already written in
+/// the target language: the interface language, else English, else German.
+pub fn fallback_target(detected: &str, target: &str, ui_language: &str) -> Option<String> {
+    let base = |code: &str| code.split('-').next().unwrap_or("").to_ascii_uppercase();
+    if detected.is_empty() || base(detected) != base(target) {
+        return None;
+    }
+    [ui_language, "EN", "DE"]
+        .iter()
+        .map(|code| base(code))
+        .find(|code| *code != base(target))
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::fallback_target;
+    #[test]
+    fn text_in_the_target_language_goes_to_another_language() {
+        // Another language was detected: translate as asked.
+        assert_eq!(fallback_target("EN", "DE", "de"), None);
+        assert_eq!(fallback_target("", "DE", "de"), None);
+        // German text, target German: English. English text, target English: the
+        // interface language, also for a regional variant.
+        assert_eq!(fallback_target("DE", "DE", "de").as_deref(), Some("EN"));
+        assert_eq!(fallback_target("en", "EN-GB", "de").as_deref(), Some("DE"));
+        assert_eq!(fallback_target("FR", "FR", "it").as_deref(), Some("IT"));
+        assert_eq!(fallback_target("EN", "EN-US", "en").as_deref(), Some("DE"));
+        assert_eq!(fallback_target("PT", "PT-BR", "en").as_deref(), Some("EN"));
+    }
 }
 
 #[cfg(test)]

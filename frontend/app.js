@@ -34,12 +34,15 @@ let wordLookupLocale=null;
 const mediaController=createMedia({invoke,t,notify,onView:setView,isNative:native,isOverlay,config:()=>({...config,sourceLabel:nameOf(config.source),targetLabel:nameOf(config.target)}),capture:()=>$('capture-screen').click(),onText:async text=>{const switching=selectMode('translate',true,false),token=generation;await switching;if(token!==generation)return;$('source-text').value=text;invalidate();scheduleMain(true);}});
 const headerController=createHeader({invoke,notify,isOverlay});
 function refreshSpeechStatus(){const status=$('speech-status'),state=speech.state();status.hidden=!lastSpeechVoice||!state.active||state.busy;if(status.hidden)return;const info=lastSpeechVoice;status.textContent=t(info.fallback?'Alternative Edge-Stimme: {voice}':'Edge-TTS: {voice}',{voice:info.voice});status.title=info.fallback?`${info.preferred_voice} → ${info.voice}`:info.voice;}
+// The language of the result: a fallback when the text was already in the target language.
+function resultLanguage(){return mainMode==='write'?config.write_language:(result?.target||config.target);}
+function detectedText(value){return value.target?t('{language} erkannt · übersetzt nach {target}',{language:nameOf(value.detected_source),target:nameOf(value.target)}):t('{language} erkannt',{language:nameOf(value.detected_source)});}
 function sourceSpeechLanguage(){return mainMode==='write'?config.write_language:config.source==='AUTO'?lastDetected:config.source;}
 function refreshSpeechButtons(){
   const state=speech.state();
   for(const side of ['source','result']){
     const button=$('speak-'+side),isActive=state.active===side;
-    const language=side==='source'?sourceSpeechLanguage():(mainMode==='write'?config.write_language:config.target);
+    const language=side==='source'?sourceSpeechLanguage():resultLanguage();
     const text=side==='source'?$('source-text').value:result?.text;
     button.disabled=!isActive&&(!text?.trim()||!language);
     const label=isActive?t(state.busy?'Vorlesen abbrechen':'Wiedergabe stoppen'):!language&&side==='source'?t('Zum Vorlesen zuerst übersetzen oder eine Quellsprache wählen.'):t(side==='source'?'Original vorlesen':'Ergebnis vorlesen');
@@ -63,7 +66,7 @@ function syncLabels() {
   $('source-language').replaceChildren(document.createTextNode(mainMode === 'write' ? t('Originaltext') : nameOf(config.source)), Object.assign(document.createElement('span'),{textContent:mainMode === 'write' ? '' : '⌄'}));
   $('source-language').disabled = mainMode === 'write'; $('swap').disabled = mainMode === 'write';for(const id of ['source-language','swap'])$(id).style.visibility=mainMode==='write'?'hidden':'';$('history-favorites').setAttribute('aria-pressed',String(view==='favorites'));
   $('target-language').replaceChildren(document.createTextNode(nameOf(mainMode === 'write' ? config.write_language : config.target)), Object.assign(document.createElement('span'),{textContent:'⌄'}));
-  $('quick-target-label').textContent = nameOf(quickMode === 'write' ? config.write_language : config.target);syncQuickSource();
+  syncQuickSource();
   syncQuickLanguages();
   $('app').classList.toggle('write-active',mainMode==='write' && view==='translate');
   $('write-tools').hidden=mainMode!=='write';
@@ -95,7 +98,7 @@ function syncLabels() {
   $('mode-label').textContent = t(modes[config.provider]);
   $('request-hint').replaceChildren(Object.assign(document.createElement('span'),{className:'status-dot'}), document.createTextNode(config.provider === 'web' ? t('Web-Backend · experimentell') : t('Offizielle DeepL API')));
   $('privacy-note').textContent = config.history_enabled ? t('Verlauf bleibt auf diesem Gerät.') : t('Verlauf ist ausgeschaltet.');
-  $('detected-language').textContent=result?t('{language} erkannt',{language:nameOf(result.detected_source)}):t('Bereit, wenn du es bist.');
+  $('detected-language').textContent=result?detectedText(result):t('Bereit, wenn du es bist.');
   $('page-title').textContent=view==='favorites'?t('Worte, die bleiben.'):t('Ein Blick zurück.');
   $('page-description').textContent=view==='favorites'?t('Deine gespeicherten Lieblingsübersetzungen.'):t('Alle Übersetzungen. Auf deinem Gerät.');
   $('key-status').textContent=keyAvailable?t('✓ Key im Schlüsselspeicher vorhanden.'):t('Kein Key gespeichert.');
@@ -173,10 +176,10 @@ function count() { const n = Array.from($('source-text').value).length; $('char-
 function showResult(value) {
   speech.stop();
   result = value; lastDetected = value?.detected_source || null;
-  $('result-text').value = value?.text || ''; $('result-text').hidden = true; $('result-display').hidden = !value;wordLookup.render(value?.text||'',mainMode==='write'?config.write_language:config.target);$('result-placeholder').hidden = Boolean(value); $('copy').disabled = !value;
+  $('result-text').value = value?.text || ''; $('result-text').hidden = true; $('result-display').hidden = !value;wordLookup.render(value?.text||'',resultLanguage());$('result-placeholder').hidden = Boolean(value); $('copy').disabled = !value;
   $('use-result').disabled=!value;
   refreshShareButton();
-  $('detected-language').textContent = value ? t('{language} erkannt',{language:nameOf(value.detected_source)}) : t('Bereit, wenn du es bist.');
+  $('detected-language').textContent = value ? detectedText(value) : t('Bereit, wenn du es bist.');
   refreshSpeechButtons();
 }
 function cancelMain(){clearTimeout(mainTimer);mainTimer=null;pendingMain=false;}
@@ -223,7 +226,7 @@ async function toggleQuickLanguage(side='target'){
  try{await invoke('open_language_popup',{mode:quickMode,source,anchor});}catch(e){quickLanguageOpen=false;syncQuickLanguages();notify(errorText(e));}
 }
 // With automatic detection, show what was detected for the current result.
-function syncQuickSource(){ $('quick-source-label').textContent = config.source==='AUTO' ? (quickResult&&quickMode==='translate'&&quickResult.detected_source ? t('{language} erkannt',{language:nameOf(quickResult.detected_source)}) : t('Automatisch erkennen')) : nameOf(config.source); }
+function syncQuickSource(){ $('quick-target-label').textContent = nameOf(quickMode === 'write' ? config.write_language : (quickResult?.target || config.target)); $('quick-source-label').textContent = config.source==='AUTO' ? (quickResult&&quickMode==='translate'&&quickResult.detected_source ? t('{language} erkannt',{language:nameOf(quickResult.detected_source)}) : t('Automatisch erkennen')) : nameOf(config.source); }
 function invalidateQuick() {quickGeneration++;pendingQuick=null;quickResult=null;syncQuickSource();$('quick-copy').disabled=true;updateReplaceButton();$('quick-output').textContent='';}
 function renderLanguages() {
   const q = $('language-search').value.toLocaleLowerCase();
@@ -270,7 +273,7 @@ $('source-text').oninput = e=>{invalidate();if(!e.isComposing&&!composing)schedu
 $('source-text').addEventListener('compositionstart',()=>{composing=true;invalidate();});
 $('source-text').addEventListener('compositionend',()=>{composing=false;invalidate();scheduleMain();});
 $('speak-source').onclick=()=>speech.speak('source',$('source-text').value,sourceSpeechLanguage());
-$('speak-result').onclick=()=>{if(result)speech.speak('result',result.text,mainMode==='write'?config.write_language:config.target);};
+$('speak-result').onclick=()=>{if(result)speech.speak('result',result.text,resultLanguage());};
 window.addEventListener('beforeunload',()=>speech.stop());
 
 document.querySelectorAll('[data-style]').forEach(btn=>btn.onclick=()=>selectStyle(btn.dataset.style));

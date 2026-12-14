@@ -14,7 +14,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
     if(name==='begin_speech_session')return 7;
     if(name==='save_settings'){config={...args.config};window.listeners['settings-changed']?.({payload:config});}
     if(name==='remember_mode'){config.last_mode=args.mode;window.listeners['settings-changed']?.({payload:config});}
-    if(name==='translate')return{text:'Guten Tag.',detected_source:window.detectedLanguage||'EN'};
+    if(name==='translate')return{text:'Guten Tag.',detected_source:window.detectedLanguage||'EN',...(window.fallbackTarget?{target:window.fallbackTarget}:{})};
     if(name==='write')return{text:'Ein guter Text.',detected_source:'DE'};
     if(name==='synthesize_speech'){await new Promise(r=>setTimeout(r,window.speechDelay||40));if(window.failSpeech)throw 'Edge speech is currently unavailable.';const french=args.language==='FR';return{audio_base64:'SUQz',voice:french?'fr-FR-RemyMultilingualNeural':args.language==='EN-US'?'en-US-BrianNeural':'de-DE-ConradNeural',preferred_voice:french?'fr-FR-Remy:DragonHDLatestNeural':'de-DE-ConradNeural',locale:french?'fr-FR':'de-DE',fallback:french};}
     return null;
@@ -35,7 +35,9 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
   await page.evaluate(()=>window.players.at(-1).onended());assert.equal(await page.locator('#speak-result').getAttribute('aria-pressed'),'false');assert.equal(await page.locator('#speech-status').isVisible(),false);
   await page.evaluate(()=>{window.failSpeech=true;window.speechDelay=1;});await page.locator('#speak-source').click();await page.waitForTimeout(60);assert.match(await page.locator('#toast').innerText(),/derzeit nicht erreichbar/);assert.equal(await page.locator('#speak-source').getAttribute('aria-pressed'),'false');
   await page.evaluate(()=>{window.failSpeech=false;window.failPlay=true;});await page.locator('#speak-source').click();await page.waitForTimeout(60);assert.match(await page.locator('#toast').innerText(),/Audio konnte nicht abgespielt/);
+  // Text already in the target language: the result names and speaks the language used instead.
+  await page.evaluate(()=>{window.failPlay=false;window.fallbackTarget='IT';});await page.locator('#source-text').fill('Schon in der Zielsprache');await page.keyboard.press('Control+Enter');await page.waitForFunction(()=>/übersetzt nach Italienisch/.test(document.querySelector('#detected-language').textContent));await page.locator('#speak-result').click();await page.waitForFunction(()=>window.calls.filter(c=>c.name==='synthesize_speech').at(-1).args.language==='IT');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1||document.documentElement.scrollHeight>innerHeight+1),false);assert.deepEqual(errors,[]);
-  console.log('Speech UI checks passed: explicit/detected/target languages, source/result routing, stop/cancel, stale responses, fallback disclosure, ended/error cleanup, compact layout.');
+  console.log('Speech UI checks passed: explicit/detected/target languages, source/result routing, stop/cancel, stale responses, fallback disclosure, fallback target language, ended/error cleanup, compact layout.');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

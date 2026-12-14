@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.39 — 2026-12-14
+
+- Translator with automatic detection: a text that is already written in the target language is no longer “translated” into itself. It is translated into another language instead: the interface language, else English, else German. The status line names it (“German detected · translated into English”), and read-aloud and word lookup use that language. The chosen target language stays as it is.
+
 ## 0.1.38 — 2026-12-13
 
 - Four texts that stayed German in every interface language are translated: the “Cancel” button of the files view, the labels “Source language” and “Target language” for screen readers, and the message for screenshots with more than 5,000 characters. The locale check now fails when a page text or a message key has no translation.
