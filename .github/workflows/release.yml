@@ -1,6 +1,8 @@
 name: Publish release
 # Publishes the binaries of a successful "Build and test" run as a GitHub
-# release, tagged at exactly the commit that run built.
+# release, tagged at exactly the commit that run built. The binaries may come
+# from an earlier push build of the same commit in this repository (its branch
+# build), because a commit is only built once.
 # - Automatic: after every successful push build on main whose Cargo.toml
 #   version has no release yet (raising the version releases it).
 # - Manual: workflow_dispatch with an explicit tag and run id.
@@ -58,16 +60,25 @@ jobs:
             [ "$tag_sha" = "$sha" ] || { echo "Existing $tag points at $tag_sha, not $sha"; exit 1; }
           fi
           # The dependency advisory scan for the same commit must have passed too.
-          security=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&event=push" \
-            --jq '[.workflow_runs[] | select(.name=="Dependency and supply chain security")][0].conclusion')
-          [ "$security" = "success" ] || { echo "Dependency security check for $sha is '$security', not success"; exit 1; }
-          { echo "SHA=$sha"; echo "TAG=$tag"; echo "VERSION=$version"; } >> "$GITHUB_ENV"
+          security=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&event=push&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.name=="Dependency and supply chain security")] | length > 0')
+          [ "$security" = "true" ] || { echo "No successful dependency security check for $sha"; exit 1; }
+          # The run that holds both binaries of this commit: a push or manual build in
+          # this repository, never a pull request build (that builds a merge commit).
+          artifact_run=""
+          for id in $(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&status=success&per_page=50" \
+            --jq '.workflow_runs[] | select(.name=="Build and test" and (.event=="push" or .event=="workflow_dispatch") and .head_repository.full_name==env.GH_REPO) | .id'); do
+            names=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name] | sort | join(",")')
+            if [ "$names" = "DeepL-Client-Linux-AppImage,DeepL-Client-Windows" ]; then artifact_run=$id; break; fi
+          done
+          [ -n "$artifact_run" ] || { echo "No successful build with both binaries for $sha"; exit 1; }
+          { echo "SHA=$sha"; echo "TAG=$tag"; echo "VERSION=$version"; echo "ARTIFACT_RUN=$artifact_run"; } >> "$GITHUB_ENV"
       - name: Download and name binaries
         if: env.SKIP != '1'
         run: |
           set -euo pipefail
-          gh run download "$RUN_ID" --name DeepL-Client-Windows --dir win
-          gh run download "$RUN_ID" --name DeepL-Client-Linux-AppImage --dir linux
+          gh run download "$ARTIFACT_RUN" --name DeepL-Client-Windows --dir win
+          gh run download "$ARTIFACT_RUN" --name DeepL-Client-Linux-AppImage --dir linux
           mkdir out
           cp win/deepl-client.exe out/DeepL-Client-Windows-x86_64.exe
           appimages=(linux/*.AppImage)

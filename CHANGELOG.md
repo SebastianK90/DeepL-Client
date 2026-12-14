@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.40 — 2026-12-14
+
+- No change to the app. The build pipeline builds every commit once instead of three times, and a release reuses the tested binaries of its commit, so releases arrive much sooner.
+
 ## 0.1.39 — 2026-12-14
 
 - Translator with automatic detection: a text that is already written in the target language is no longer “translated” into itself. It is translated into another language instead: the interface language, else English, else German. The status line names it (“German detected · translated into English”), and read-aloud and word lookup use that language. The chosen target language stays as it is.
