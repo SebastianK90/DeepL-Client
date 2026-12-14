@@ -2,33 +2,13 @@ name: Build and test
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
-  actions: read
 jobs:
-  # A commit is built once. When main is fast-forwarded to a commit that was already
-  # built and tested on its branch, nothing is built again: the release takes the
-  # binaries of that run. Pull requests from this repository are covered by the push
-  # build of their branch; only pull requests from forks are built here.
-  reuse:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 5
-    outputs:
-      found: ${{ steps.find.outputs.found }}
-    steps:
-      - id: find
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          found=false
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            found=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
-              --jq '[.workflow_runs[] | select(.name=="Build and test" and (.id|tostring)!=env.GITHUB_RUN_ID and .head_repository.full_name==env.GH_REPO)] | length > 0')
-          fi
-          echo "found=$found" >> "$GITHUB_OUTPUT"
+  # Pull requests from this repository are covered by the push build of their branch;
+  # only pull requests from forks are built here. A release takes the binaries of the
+  # branch build of its commit (see release.yml), so the build of the same commit on
+  # main does not delay it; that build keeps the caches that all branches start from.
   windows:
-    needs: reuse
-    if: needs.reuse.outputs.found != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +23,10 @@ jobs:
           toolchain: 1.99.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # Only main saves: a branch can read main's cache but not another branch's,
+          # and branch caches pushed main's out of the repository's cache quota.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace --no-default-features --bins --lib
@@ -74,9 +58,10 @@ jobs:
           name: DeepL-Client-Windows
           path: target/x86_64-pc-windows-msvc/release/deepl-client.exe
           if-no-files-found: error
+  # Linux runs as two jobs side by side: the checks, and the release binary with its
+  # AppImage. One after the other they took over twenty minutes.
   linux:
-    needs: reuse
-    if: needs.reuse.outputs.found != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,8 +83,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          # The Tauri packager is kept too; compiling it takes about five minutes.
-          cache-directories: .tools/tauri-cli
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests including Linux OCR pipe, timeout, output cap and process cleanup
         run: cargo test --locked --workspace --no-default-features --bins --lib
@@ -108,11 +92,38 @@ jobs:
       - name: PDF layout regressions (serial native engine; synthetic fixtures only)
         run: cargo test --locked document::pdf::tests -- --ignored --skip replay_private --skip inspect_private --test-threads=1
       - run: node scripts/check-i18n.mjs
+      - name: PDF roundtrip and the optimized GLib backport
+        run: |
+          cargo test --locked pdf_roundtrip_preserves -- --ignored
+          cargo test --release --locked glib_string_variant_iterator_handles_both_directions_and_unicode
+  linux-package:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.4'
+      - run: node scripts/pdf-worker-check.cjs
+      - run: node scripts/security-acl-check.cjs
+      - run: node scripts/setup-pdfium.cjs
+      - name: Linux build and bundled runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2 file \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ces tesseract-ocr-ita tesseract-ocr-jpn fonts-dejavu-core
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The Tauri packager is kept too; compiling it takes about five minutes.
+          cache-directories: .tools/tauri-cli
       - name: Verify embedded PDF engine in Linux release binary
         run: |
           mkdir -p .tools
-          cargo test --locked pdf_roundtrip_preserves -- --ignored
-          cargo test --release --locked glib_string_variant_iterator_handles_both_directions_and_unicode
           cargo build --release --locked
           target/release/deepl-client --verify-pdf-engine
           target/release/deepl-client --verify-pdf-worker

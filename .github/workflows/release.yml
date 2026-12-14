@@ -2,12 +2,15 @@ name: Publish release
 # Publishes the binaries of a successful "Build and test" run as a GitHub
 # release, tagged at exactly the commit that run built. The binaries may come
 # from an earlier push build of the same commit in this repository (its branch
-# build), because a commit is only built once.
-# - Automatic: after every successful push build on main whose Cargo.toml
-#   version has no release yet (raising the version releases it).
+# build), so a release does not wait for the build on main.
+# - Automatic: on every push to main, and again after its build on main, when
+#   the Cargo.toml version has no release yet (raising the version releases it).
+#   A push whose commit has no finished build yet is published by the second.
 # - Manual: workflow_dispatch with an explicit tag and run id.
 # Releases are published as pre-releases, matching the existing ones.
 on:
+  push:
+    branches: [main]
   workflow_run:
     workflows: ["Build and test"]
     types: [completed]
@@ -29,7 +32,7 @@ concurrency:
 jobs:
   publish:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -42,18 +45,25 @@ jobs:
       - name: Verify run, version and tag
         run: |
           set -euo pipefail
-          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid run id: $RUN_ID"; exit 1; }
-          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
-          [ "$(jq -r .name <<<"$run")" = "Build and test" ] || { echo "Not a Build and test run"; exit 1; }
-          [ "$(jq -r .conclusion <<<"$run")" = "success" ] || { echo "Run did not succeed"; exit 1; }
-          sha=$(jq -r .head_sha <<<"$run")
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            sha=$GITHUB_SHA
+          else
+            [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid run id: $RUN_ID"; exit 1; }
+            run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+            [ "$(jq -r .name <<<"$run")" = "Build and test" ] || { echo "Not a Build and test run"; exit 1; }
+            [ "$(jq -r .conclusion <<<"$run")" = "success" ] || { echo "Run did not succeed"; exit 1; }
+            sha=$(jq -r .head_sha <<<"$run")
+          fi
+          # Without a finished build or security check, a push leaves the release to the
+          # run that follows the build on main.
+          later() { if [ "$GITHUB_EVENT_NAME" = push ]; then echo "$1; the build on main will publish."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi; echo "$1"; exit 1; }
           version=$(gh api "repos/$GH_REPO/contents/Cargo.toml?ref=$sha" -H 'Accept: application/vnd.github.raw' \
             | sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' | head -n1)
           [ -n "$version" ] || { echo "No version in Cargo.toml at $sha"; exit 1; }
           tag="v$version"
           if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$tag" ]; then echo "Cargo.toml at $sha is $tag, not $INPUT_TAG"; exit 1; fi
           if gh release view "$tag" >/dev/null 2>&1; then
-            if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then echo "Release $tag already exists; nothing to publish."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
+            if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then echo "Release $tag already exists; nothing to publish."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
             echo "Release $tag already exists"; exit 1
           fi
           if tag_sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
@@ -62,7 +72,7 @@ jobs:
           # The dependency advisory scan for the same commit must have passed too.
           security=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$sha&event=push&status=success&per_page=50" \
             --jq '[.workflow_runs[] | select(.name=="Dependency and supply chain security")] | length > 0')
-          [ "$security" = "true" ] || { echo "No successful dependency security check for $sha"; exit 1; }
+          [ "$security" = "true" ] || later "No successful dependency security check for $sha"
           # The run that holds both binaries of this commit: a push or manual build in
           # this repository, never a pull request build (that builds a merge commit).
           artifact_run=""
@@ -71,7 +81,7 @@ jobs:
             names=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.expired | not) | .name] | sort | join(",")')
             if [ "$names" = "DeepL-Client-Linux-AppImage,DeepL-Client-Windows" ]; then artifact_run=$id; break; fi
           done
-          [ -n "$artifact_run" ] || { echo "No successful build with both binaries for $sha"; exit 1; }
+          [ -n "$artifact_run" ] || later "No successful build with both binaries for $sha"
           { echo "SHA=$sha"; echo "TAG=$tag"; echo "VERSION=$version"; echo "ARTIFACT_RUN=$artifact_run"; } >> "$GITHUB_ENV"
       - name: Download and name binaries
         if: env.SKIP != '1'
