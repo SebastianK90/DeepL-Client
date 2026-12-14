@@ -71,12 +71,6 @@ jobs:
       - run: node scripts/pdf-worker-check.cjs
       - run: node scripts/security-acl-check.cjs
       - run: node scripts/setup-pdfium.cjs
-      - name: Linux build and bundled runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2 file \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
-            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ces tesseract-ocr-ita tesseract-ocr-jpn fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action
         with:
           toolchain: 1.99.1
@@ -84,6 +78,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-directories: .tools/apt
+      - name: Linux build and bundled runtime dependencies
+        # The downloaded packages are kept in the build cache: the package mirror is
+        # at times so slow that this step took fifteen minutes instead of one.
+        run: |
+          mkdir -p .tools/apt/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$PWD/.tools/apt" libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2 file \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ces tesseract-ocr-ita tesseract-ocr-jpn fonts-dejavu-core
+          sudo chown -R "$(id -u):$(id -g)" .tools/apt
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests including Linux OCR pipe, timeout, output cap and process cleanup
         run: cargo test --locked --workspace --no-default-features --bins --lib
@@ -107,12 +112,6 @@ jobs:
       - run: node scripts/pdf-worker-check.cjs
       - run: node scripts/security-acl-check.cjs
       - run: node scripts/setup-pdfium.cjs
-      - name: Linux build and bundled runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2 file \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
-            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ces tesseract-ocr-ita tesseract-ocr-jpn fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action
         with:
           toolchain: 1.99.1
@@ -120,7 +119,19 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # The Tauri packager is kept too; compiling it takes about five minutes.
-          cache-directories: .tools/tauri-cli
+          cache-directories: |
+            .tools/tauri-cli
+            .tools/apt
+      - name: Linux build and bundled runtime dependencies
+        # The downloaded packages are kept in the build cache: the package mirror is
+        # at times so slow that this step took fifteen minutes instead of one.
+        run: |
+          mkdir -p .tools/apt/partial
+          sudo apt-get update
+          sudo apt-get install -y -o Dir::Cache::Archives="$PWD/.tools/apt" libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev libfuse2 file \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ces tesseract-ocr-ita tesseract-ocr-jpn fonts-dejavu-core
+          sudo chown -R "$(id -u):$(id -g)" .tools/apt
       - name: Verify embedded PDF engine in Linux release binary
         run: |
           mkdir -p .tools
