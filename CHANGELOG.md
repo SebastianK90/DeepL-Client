@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.41 — 2026-12-14
+
+- Editor: when a text was already in the target language and was translated into another language instead, the target button above the result now names that language, as Quick Assist already did. Before, it kept showing the chosen target while the result was in another language.
+
 ## 0.1.40 — 2026-12-14
 
 - No change to the app. The build pipeline builds every commit once instead of three times, and a release reuses the tested binaries of its commit, so releases arrive much sooner.

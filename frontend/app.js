@@ -65,7 +65,7 @@ function syncLabels() {
   if(wordLookupLocale!==config.ui_language){wordLookupLocale=config.ui_language;wordLookup.refreshLocale();}
   $('source-language').replaceChildren(document.createTextNode(mainMode === 'write' ? t('Originaltext') : nameOf(config.source)), Object.assign(document.createElement('span'),{textContent:mainMode === 'write' ? '' : '⌄'}));
   $('source-language').disabled = mainMode === 'write'; $('swap').disabled = mainMode === 'write';for(const id of ['source-language','swap'])$(id).style.visibility=mainMode==='write'?'hidden':'';$('history-favorites').setAttribute('aria-pressed',String(view==='favorites'));
-  $('target-language').replaceChildren(document.createTextNode(nameOf(mainMode === 'write' ? config.write_language : config.target)), Object.assign(document.createElement('span'),{textContent:'⌄'}));
+  $('target-language').replaceChildren(document.createTextNode(nameOf(resultLanguage())), Object.assign(document.createElement('span'),{textContent:'⌄'}));
   syncQuickSource();
   syncQuickLanguages();
   $('app').classList.toggle('write-active',mainMode==='write' && view==='translate');
@@ -180,6 +180,8 @@ function showResult(value) {
   $('use-result').disabled=!value;
   refreshShareButton();
   $('detected-language').textContent = value ? detectedText(value) : t('Bereit, wenn du es bist.');
+  // The target button names the language of the result, also when it is a fallback.
+  syncLabels();
   refreshSpeechButtons();
 }
 function cancelMain(){clearTimeout(mainTimer);mainTimer=null;pendingMain=false;}
