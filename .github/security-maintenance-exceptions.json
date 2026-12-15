@@ -14,5 +14,29 @@
     "kind": "unmaintained",
     "expires": "2027-02-01",
     "reason": "Unconditional PDFium metadata date API and vendored speech timestamps; migrate alongside their supported upstream APIs. Reviewed maintenance-only advisory on 2026-11-17."
+  },
+  {
+    "name": "zvariant",
+    "version": "5.15.1",
+    "advisory": "RUSTSEC-2026-0370",
+    "kind": "unmaintained",
+    "expires": "2027-02-01",
+    "reason": "Linux tray (tauri linux-ksni -> ksni 0.3 -> zbus 5). The crate was merged into zbus 6; no ksni release uses zbus 6 yet. Maintenance-only advisory reviewed on 2026-12-15; drop when ksni moves to zbus 6."
+  },
+  {
+    "name": "zbus_names",
+    "version": "4.3.5",
+    "advisory": "RUSTSEC-2026-0371",
+    "kind": "unmaintained",
+    "expires": "2027-02-01",
+    "reason": "Linux tray (tauri linux-ksni -> ksni 0.3 -> zbus 5). The crate was merged into zbus 6; no ksni release uses zbus 6 yet. Maintenance-only advisory reviewed on 2026-12-15; drop when ksni moves to zbus 6."
+  },
+  {
+    "name": "zvariant_derive",
+    "version": "5.15.1",
+    "advisory": "RUSTSEC-2026-0372",
+    "kind": "unmaintained",
+    "expires": "2027-02-01",
+    "reason": "Linux tray (tauri linux-ksni -> ksni 0.3 -> zbus 5). The crate was merged into zbus 6; no ksni release uses zbus 6 yet. Maintenance-only advisory reviewed on 2026-12-15; drop when ksni moves to zbus 6."
   }
 ]
