@@ -82,6 +82,7 @@ struct Bootstrap {
     quick_text: String,
     key_present: bool,
     startup_notice: Option<String>,
+    version: &'static str,
 }
 
 /// Interface language for texts shown outside the web UI.
@@ -130,6 +131,7 @@ async fn bootstrap(
         } else {
             None
         },
+        version: env!("CARGO_PKG_VERSION"),
     })
 }
 
@@ -947,7 +949,10 @@ fn update_tray(app: &tauri::AppHandle, mode: ProviderMode) {
             ProviderMode::Api => "DeepL API",
             ProviderMode::Web => tray_words(&language)[3],
         };
-        let _ = tray.set_tooltip(Some(format!("DeepL Client · {label}")));
+        let _ = tray.set_tooltip(Some(format!(
+            "DeepL Client {} · {label}",
+            env!("CARGO_PKG_VERSION")
+        )));
         let color = if mode == ProviderMode::Web {
             [204, 146, 65, 255]
         } else {

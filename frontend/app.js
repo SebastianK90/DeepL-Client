@@ -57,8 +57,10 @@ function errorText(e) { return e instanceof Error ? e.message : String(e); }
 function notify(text) { $('toast').textContent = localizedError(text); $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000); }
 function applyTheme() { document.documentElement.dataset.theme = config.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : config.theme; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+let appVersion='';
 function syncLabels() {
   applyLocale(config.ui_language);
+  $('app-version').textContent = appVersion ? `${t('Version')} ${appVersion}` : '';
   $('app').classList.toggle('history-active',['history','favorites'].includes(view));
   $('app').classList.toggle('media-active',['images','files'].includes(view));
   mediaController.refresh();
@@ -338,7 +340,7 @@ async function init() {
   if(!isOverlay)await listen('history-changed',async()=> {try{entries=(await invoke('bootstrap')).history;renderHistory();}catch(e){notify(errorText(e));}});
   if(isOverlay){await listen('quick-language-popup-closed',()=>{quickLanguageOpen=false;syncQuickLanguages();});await listen('quick-language-selected',async e=>{if(e.payload===quickMode&&quickOriginal)await translateQuick(quickOriginal);});}
   if (isOverlay) await listen('quick-text',e=>{if(!ready){deferredQuick=e.payload;return;}return openQuick(e.payload).catch(err=>notify(errorText(err)));});
-  const state = await invoke('bootstrap');inlineQuickLanguages=state.inline_quick_languages===true;config={...config,...state.config};keyAvailable=state.key_present;hotkeyStatus=state.hotkey_status;entries=state.history;shareSupported=state.share_supported!==false;syncLabels();count();renderHistory();$('key-status').textContent=state.key_present?t('✓ Key im Schlüsselspeicher vorhanden.'):t('Kein Key gespeichert.');
+  const state = await invoke('bootstrap');inlineQuickLanguages=state.inline_quick_languages===true;config={...config,...state.config};keyAvailable=state.key_present;appVersion=state.version||'';hotkeyStatus=state.hotkey_status;entries=state.history;shareSupported=state.share_supported!==false;syncLabels();count();renderHistory();$('key-status').textContent=state.key_present?t('✓ Key im Schlüsselspeicher vorhanden.'):t('Kein Key gespeichert.');
   ready=true;
   if(!isOverlay&&state.startup_notice){
     const showRecovery=()=>notify(t(state.startup_notice));

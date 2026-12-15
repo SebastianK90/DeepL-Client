@@ -12,7 +12,7 @@
 .window-controls button:hover,#app-menu-toggle:hover{background:var(--tint)}.window-controls #window-close:hover{background:#c42b1c;color:#fff}
 .app-menu{position:fixed;z-index:2200;left:8px;top:46px;width:250px;border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 12px 32px #0003;background:var(--surface);color:var(--ink)}
 .app-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;background:transparent;border:0;border-radius:5px;text-align:left;font-size:13px;color:var(--ink)}
-.app-menu button:hover{background:var(--tint)}.app-menu .provider-badge{margin:8px;display:flex;font-size:11px}
+.app-menu button:hover{background:var(--tint)}.app-menu .provider-badge{margin:8px;display:flex;font-size:11px}.app-menu .app-version{display:block;margin:0 12px 8px;font-size:10px;color:var(--muted)}
 .app-shell main{height:calc(100vh - 94px)}.app-shell.history-active main,.app-shell.media-active main{height:calc(100vh - 46px);padding:0}
 
 @media(max-width:850px){#account-upgrade{display:none}.app-topbar .top-tab,.history-active .app-topbar .top-tab{padding-left:8px;padding-right:8px}.topbar-accounts button{padding:7px 5px}}

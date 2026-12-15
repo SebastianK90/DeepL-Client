@@ -29,6 +29,7 @@ export const messages = [
 ["Bitte PNG, JPEG, PDF, DOCX oder PPTX auswählen.", "Select PNG, JPEG, PDF, DOCX or PPTX.", "Vyberte PNG, JPEG, PDF, DOCX nebo PPTX.", "Sélectionnez PNG, JPEG, PDF, DOCX ou PPTX.", "PNG、JPEG、PDF、DOCX、PPTXを選択してください。", "Seleziona PNG, JPEG, PDF, DOCX o PPTX."],
 
 ['Lizenzen','Licenses','Licence','Licences','ライセンス','Licenze'],
+['Version','Version','Verze','Version','バージョン','Versione'],
 ['Drittanbieter-Lizenzen','Third-party licenses','Licence třetích stran','Licences tierces','サードパーティーのライセンス','Licenze di terze parti'],
 ["Dokument hierhin ziehen","Drag a document here","Přetáhněte sem dokument","Déposez un document ici","ここに文書をドラッグ","Trascina qui un documento"],
 ["Dokument auswählen","Choose document","Vybrat dokument","Choisir un document","文書を選択","Scegli documento"],

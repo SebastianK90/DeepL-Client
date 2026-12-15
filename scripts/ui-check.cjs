@@ -45,7 +45,7 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
     const settings=()=>({...defaults,...JSON.parse(localStorage.getItem('test-config')||'{}')});
     window.__TAURI__={event:{listen:async(name,handler)=>{window.listeners[name]=handler;return()=>{};}},core:{invoke:async(name,args)=>{
       window.testCalls.push({name,args});
-      if(name==='bootstrap')return{config:settings(),history:[],hotkey_status:'test',quick_text:'',key_present:false};
+      if(name==='bootstrap')return{config:settings(),history:[],hotkey_status:'test',quick_text:'',key_present:false,version:'9.9.9'};
       if(name==='begin_quick'){const c=settings();window.quickSession=(window.quickSession||0)+1;return{mode:c.quick_mode_policy==='always_write'?'write':c.quick_mode_policy==='always_translate'?'translate':c.last_mode,session:window.quickSession,can_replace:window.canReplace!==false};}
       if(name==='save_settings'||name==='remember_mode'){if(name==='save_settings'&&window.settingsSaveDelay)await new Promise(r=>setTimeout(r,window.settingsSaveDelay));const c=name==='remember_mode'?{...settings(),last_mode:args.mode}:{...args.config,last_mode:settings().last_mode};localStorage.setItem('test-config',JSON.stringify(c));window.listeners['settings-changed']?.({payload:c});return null;}
       if(name==='translate'){await new Promise(r=>setTimeout(r,120));return{text:'<script>window.injected=true</script>',detected_source:'EN'};}
@@ -55,6 +55,7 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
   };
   await page.addInitScript(nativeMock);
   await page.setViewportSize({width:1180,height:800});await page.goto(base);await page.waitForFunction(()=>window.testCalls.some(x=>x.name==='bootstrap'));
+  await page.locator('#app-menu-toggle').click();assert.equal(await page.locator('#app-version').textContent(),'Version 9.9.9');await page.screenshot({path:process.env.UI_MENU_SHOT||'/tmp/menu.png'});await page.locator('#app-menu-toggle').click();
   await page.locator('#source-text').fill('Hello');
   assert.equal(await page.evaluate(()=>window.testCalls.filter(x=>x.name==='translate').length),0);
   await page.keyboard.press('Control+Enter');await page.waitForTimeout(200);
