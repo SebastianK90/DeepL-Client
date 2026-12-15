@@ -304,6 +304,8 @@ pub fn translate_cancellable(
             (
                 &styles[u].local_font,
                 [f.red(), f.green(), f.blue(), f.alpha()],
+                // Smaller parts (a rank "(3.)", a footnote mark) keep their size.
+                (styles[u].size.value * styles[u].matrix.d().abs() * 10.).round() as i32,
             )
         };
         // Clickable link areas and the thin underline paths below them, read before

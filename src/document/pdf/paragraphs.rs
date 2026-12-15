@@ -88,7 +88,20 @@ pub(super) fn paragraphs(pieces: &[Piece], walls: &[(f32, f32, f32)]) -> Vec<Par
             gap > -0.5 * big && gap < 0.9 * big && !walled(walls, end, p)
         },
     );
-    let mut lines = join_justified(pieces, lines, walls);
+    // A list bullet in front of its text stays as it is: bullet and item text each
+    // start a paragraph of their own.
+    let mut items = std::collections::HashSet::new();
+    let mut lines: Vec<Vec<usize>> = join_justified(pieces, lines, walls)
+        .into_iter()
+        .flat_map(|mut line| {
+            let bullet =
+                (line.len() > 1 && is_bullet(&pieces[line[0]].text)).then(|| vec![line.remove(0)]);
+            if let Some(bullet) = &bullet {
+                items.extend([bullet[0], line[0]]);
+            }
+            bullet.into_iter().chain(std::iter::once(line))
+        })
+        .collect();
     let metrics = |line: &[usize]| {
         let first = &pieces[line[0]];
         let right = line
@@ -114,7 +127,8 @@ pub(super) fn paragraphs(pieces: &[Piece], walls: &[(f32, f32, f32)]) -> Vec<Par
             .find(|(paragraph, start, end, total)| {
                 let (_, last_right, last_y, last_size, last_chars) =
                     metrics(paragraph.last().unwrap());
-                similar(last_size, size)
+                !items.contains(&line[0])
+                    && similar(last_size, size)
                     && last_y > y
                     && last_y - y <= 1.8 * size
                     && (left - *start).abs() <= 2.0 * size
@@ -135,6 +149,12 @@ pub(super) fn paragraphs(pieces: &[Piece], walls: &[(f32, f32, f32)]) -> Vec<Par
         .into_iter()
         .map(|(paragraph, ..)| paragraph)
         .collect()
+}
+
+/// A list bullet: one mark such as "▪" or "–" on its own, before the item text.
+fn is_bullet(text: &str) -> bool {
+    let mark = text.trim();
+    mark.chars().count() == 1 && "•▪▫◦‣●○■□·–—-*►▸➢✓✔→".contains(mark)
 }
 
 /// Justified text and removed footnote marks leave gaps beyond the line limit. Segments
@@ -394,7 +414,8 @@ pub(super) fn count(text: &str, needle: &str) -> usize {
 /// Where a styled part of the original (a bold name, a link) is in the translation:
 /// the first of `candidates` found as whole words, case-insensitive, outside `taken`.
 /// Of several places the `nth` wins (the same word may occur elsewhere in the paragraph
-/// without the style), or the first free one.
+/// without the style), or the first free one. Failing that, the free words spelled most
+/// like a candidate: a name written in another script or with another ending.
 pub(super) fn find(
     text: &str,
     candidates: &[String],
@@ -403,13 +424,130 @@ pub(super) fn find(
 ) -> Option<std::ops::Range<usize>> {
     let free =
         |r: &std::ops::Range<usize>| !taken.iter().any(|t| t.start < r.end && r.start < t.end);
-    candidates.iter().find_map(|candidate| {
-        let all = occurrences(text, candidate);
-        all.get(nth.min(all.len().saturating_sub(1)))
-            .filter(|r| free(r))
-            .or_else(|| all.iter().find(|r| free(r)))
-            .cloned()
-    })
+    candidates
+        .iter()
+        .find_map(|candidate| {
+            let all = occurrences(text, candidate);
+            all.get(nth.min(all.len().saturating_sub(1)))
+                .filter(|r| free(r))
+                .or_else(|| all.iter().find(|r| free(r)))
+                .cloned()
+        })
+        .or_else(|| {
+            let spans = words(text);
+            candidates
+                .iter()
+                .filter_map(|candidate| {
+                    let needle: String = words(candidate)
+                        .iter()
+                        .map(|r| latin(&candidate[r.clone()]))
+                        .collect();
+                    let n = words(candidate).len();
+                    if needle.chars().count() < 6 || n > spans.len() {
+                        return None;
+                    }
+                    spans
+                        .windows(n)
+                        .map(|w| w[0].start..w[n - 1].end)
+                        .filter(|r| free(r))
+                        .map(|r| {
+                            let found: String = words(&text[r.clone()])
+                                .iter()
+                                .map(|w| latin(&text[r.start..][w.clone()]))
+                                .collect();
+                            (likeness(&needle, &found), r)
+                        })
+                        .min_by(|a, b| b.0.total_cmp(&a.0))
+                })
+                .filter(|(score, _)| *score >= 0.6)
+                .min_by(|a, b| b.0.total_cmp(&a.0))
+                .map(|(_, r)| r)
+        })
+}
+
+/// The byte ranges of the words (letters and digits) in `text`.
+fn words(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans: Vec<std::ops::Range<usize>> = Vec::new();
+    for (i, c) in text.char_indices() {
+        let end = i + c.len_utf8();
+        match spans.last_mut() {
+            Some(last) if c.is_alphanumeric() && last.end == i => last.end = end,
+            _ if c.is_alphanumeric() => spans.push(i..end),
+            _ => {}
+        }
+    }
+    spans
+}
+
+/// A word in lower-case Latin letters, so a name compares with its Cyrillic or Greek spelling.
+fn latin(word: &str) -> String {
+    let mut out = String::new();
+    for c in word.to_lowercase().chars() {
+        out.push_str(match c {
+            'а' | 'α' | 'ά' => "a",
+            'б' | 'β' => "b",
+            'в' => "v",
+            'г' | 'ґ' | 'γ' => "g",
+            'д' | 'δ' => "d",
+            'е' | 'є' | 'э' | 'ε' | 'έ' => "e",
+            'ё' => "yo",
+            'ж' => "zh",
+            'з' | 'ζ' => "z",
+            'и' | 'і' | 'ї' | 'й' | 'ι' | 'ί' | 'η' | 'ή' => "i",
+            'к' | 'κ' => "k",
+            'л' | 'λ' => "l",
+            'м' | 'μ' => "m",
+            'н' | 'ν' => "n",
+            'о' | 'ο' | 'ό' | 'ω' | 'ώ' => "o",
+            'п' | 'π' => "p",
+            'р' | 'ρ' => "r",
+            'с' | 'σ' | 'ς' => "s",
+            'т' | 'τ' => "t",
+            'у' | 'υ' | 'ύ' => "u",
+            'ф' | 'φ' => "f",
+            'х' | 'χ' => "h",
+            'ц' => "ts",
+            'ч' => "ch",
+            'ш' => "sh",
+            'щ' => "sht",
+            'ъ' => "a",
+            'ы' => "y",
+            'ь' => "",
+            'ю' => "yu",
+            'я' => "ya",
+            'θ' => "th",
+            'ξ' => "x",
+            'ψ' => "ps",
+            _ => {
+                out.push(c);
+                continue;
+            }
+        });
+    }
+    out
+}
+
+/// How alike two spellings are: the share of letter pairs they have in common (0 to 1).
+fn likeness(a: &str, b: &str) -> f32 {
+    let pairs = |s: &str| {
+        let chars: Vec<char> = s.chars().collect();
+        chars.windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()
+    };
+    let (a, mut b) = (pairs(a), pairs(b));
+    let total = a.len() + b.len();
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let common = a
+        .iter()
+        .filter(|p| {
+            b.iter()
+                .position(|q| q == *p)
+                .map(|i| b.swap_remove(i))
+                .is_some()
+        })
+        .count();
+    2.0 * common as f32 / total as f32
 }
 
 #[cfg(test)]
@@ -439,6 +577,35 @@ mod tests {
         assert_eq!(
             text(&pieces, &found[0]),
             "Die Partei ist eine der größten Oppositionsparteien in Aserbaidschan."
+        );
+    }
+    #[test]
+    fn list_bullets_stay_apart_and_each_item_is_a_paragraph() {
+        let mut pieces = Vec::new();
+        for (i, item) in ["4,7 Billionen USD (3.)", "6,0 Billionen USD (6.)"]
+            .iter()
+            .enumerate()
+        {
+            let y = 700. - 11. * i as f32;
+            let bullet = piece("▪", 480., y, 6.8);
+            pieces.push(piece(item, bullet.right + 2.5, y, 6.8));
+            pieces.push(bullet);
+        }
+        // A wrapped item continues on the next line, at the item's left edge.
+        pieces.push(piece("und noch mehr", pieces[0].x, 700. - 22., 6.8));
+        let mut found: Vec<String> = paragraphs(&pieces, &[])
+            .iter()
+            .map(|p| text(&pieces, p))
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "4,7 Billionen USD (3.)",
+                "6,0 Billionen USD (6.) und noch mehr",
+                "▪",
+                "▪"
+            ]
         );
     }
     #[test]
@@ -655,6 +822,19 @@ mod tests {
             ),
             Some(24..30)
         );
+        // A name spelled in Cyrillic, or with a case ending, is found by its letters.
+        let bg = "Едва през XVI век се появи наименованието „Теучланд“ за земите.";
+        let range = find(bg, &["„Тевтония“".into(), "„Teutschland“".into()], &[], 0).unwrap();
+        assert_eq!(&bg[range], "Теучланд");
+        // Of equally alike places the first wins.
+        let twice = "„Теучланд“ и „Теучланд“";
+        assert_eq!(find(twice, &["Teutschland".into()], &[], 0), Some(3..19));
+        let pl = "Partia jest w Azerbejdżanie.";
+        let range = find(pl, &["Azerbejdżan".into()], &[], 0).unwrap();
+        assert_eq!(&pl[range], "Azerbejdżanie");
+        // Unlike words and short ones are not styled.
+        assert_eq!(find(bg, &["Reich".into(), "Империя".into()], &[], 0), None);
+        assert_eq!(find("Der Baum", &["Raum".into()], &[], 0), None);
         // A footnote mark may touch the word before it.
         assert_eq!(find("w 1992[3] roku", &["[3]".into()], &[], 0), Some(6..9));
         // Whole words only, and not twice.

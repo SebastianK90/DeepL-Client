@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.44 — 2026-12-15
+
+- PDF: a bold or italic name keeps its style when the translation spells it in another script or with another ending (Teutschland → Теучланд, Azerbejdżan → Azerbejdżanie). Of several equally likely places, the first is styled.
+- PDF: list bullets stay as they are in the original, and every list item is set as a paragraph of its own instead of running into the next item.
+- PDF: smaller parts of a line, such as ranks "(3.)" and footnote marks, keep their smaller size.
+
 ## 0.1.43 — 2026-12-15
 
 - The API key store uses keyring-core with the Windows and Secret Service store crates, replacing keyring 3, which gets no further releases. Saved keys stay readable: both stores keep the entry naming and encoding of keyring 3. On Linux the key now travels encrypted over D-Bus.
