@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.47 — 2026-12-15
+
+- Linux: the tray icon talks to the desktop's tray directly (StatusNotifierItem through D-Bus) instead of through AppIndicator. Hovering it now shows "DeepL Client" with the version and connection, as on Windows. A left click still opens the main window, now without the D-Bus message filter the app needed for it.
+
 ## 0.1.46 — 2026-12-15
 
 - The app menu shows the installed version below the connection badge, and the tray tooltip names it too.

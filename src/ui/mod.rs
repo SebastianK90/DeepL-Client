@@ -35,8 +35,6 @@ mod quick_reader;
 mod speech_controls;
 #[cfg(all(target_os = "linux", debug_assertions))]
 mod test_fixture;
-#[cfg(target_os = "linux")]
-mod tray_activation;
 mod tray_click;
 #[cfg(target_os = "linux")]
 mod wayland_language;
@@ -949,10 +947,16 @@ fn update_tray(app: &tauri::AppHandle, mode: ProviderMode) {
             ProviderMode::Api => "DeepL API",
             ProviderMode::Web => tray_words(&language)[3],
         };
-        let _ = tray.set_tooltip(Some(format!(
-            "DeepL Client {} · {label}",
-            env!("CARGO_PKG_VERSION")
-        )));
+        let version = env!("CARGO_PKG_VERSION");
+        // The Linux tray (StatusNotifierItem) shows the title in bold above the tooltip.
+        #[cfg(target_os = "linux")]
+        let tooltip = {
+            let _ = tray.set_title(Some("DeepL Client"));
+            format!("{version} · {label}")
+        };
+        #[cfg(not(target_os = "linux"))]
+        let tooltip = format!("DeepL Client {version} · {label}");
+        let _ = tray.set_tooltip(Some(tooltip));
         let color = if mode == ProviderMode::Web {
             [204, 146, 65, 255]
         } else {
@@ -1211,8 +1215,6 @@ pub fn run() -> Result<()> {
                     _ => {}
                 })
                 .build(app)?;
-            #[cfg(target_os = "linux")]
-            tray_activation::install(app.handle())?;
             update_tray(app.handle(), mode);
             language_popup::setup(app.handle())?;
             #[cfg(target_os = "linux")]
