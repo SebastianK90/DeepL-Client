@@ -142,7 +142,7 @@ fn desktop_available(target: ShareTarget) -> bool {
 #[cfg(target_os = "linux")]
 fn desktop_available(target: ShareTarget) -> bool {
     matches!(target, ShareTarget::Teams)
-        && std::process::Command::new("xdg-mime")
+        && host_command("xdg-mime")
             .args(["query", "default", "x-scheme-handler/msteams"])
             .output()
             .is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
@@ -168,13 +168,61 @@ pub(crate) fn open_external(url: &str) -> Result<()> {
     ensure!(result as isize > 32, "External launcher failed");
     Ok(())
 }
+/// A program of the system, started without the library and plugin paths the AppImage
+/// sets for itself: a system Okular with the bundled liblzma fails to load its plugins.
+#[cfg(target_os = "linux")]
+fn host_command(program: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        for (key, value) in host_environment(std::path::Path::new(&appdir), std::env::vars_os()) {
+            match value {
+                Some(value) => command.env(key, value),
+                None => command.env_remove(key),
+            };
+        }
+    }
+    command
+}
+
+/// The changes that undo the AppImage's environment: list entries inside `appdir` are
+/// dropped (a list left empty is removed), as are the variables its hooks set.
+#[cfg(target_os = "linux")]
+fn host_environment(
+    appdir: &std::path::Path,
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+) -> Vec<(std::ffi::OsString, Option<std::ffi::OsString>)> {
+    const SET_BY_APPIMAGE: [&str; 6] = [
+        "APPDIR",
+        "APPIMAGE",
+        "ARGV0",
+        "OWD",
+        "GTK_THEME",
+        "GST_REGISTRY_REUSE_PLUGIN_SCANNER",
+    ];
+    vars.filter_map(|(key, value)| {
+        if SET_BY_APPIMAGE.iter().any(|k| key == *k) {
+            return Some((key, None));
+        }
+        let entries: Vec<_> = std::env::split_paths(&value).collect();
+        if !entries.iter().any(|entry| entry.starts_with(appdir)) {
+            return None;
+        }
+        let kept: Vec<_> = entries
+            .into_iter()
+            .filter(|entry| !entry.starts_with(appdir) && !entry.as_os_str().is_empty())
+            .collect();
+        let value = (!kept.is_empty())
+            .then(|| std::env::join_paths(kept).ok())
+            .flatten();
+        Some((key, value))
+    })
+    .collect()
+}
+
 #[cfg(target_os = "linux")]
 pub(crate) fn open_external(url: &str) -> Result<()> {
     ensure!(
-        std::process::Command::new("xdg-open")
-            .arg(url)
-            .status()?
-            .success(),
+        host_command("xdg-open").arg(url).status()?.success(),
         "External launcher failed"
     );
     Ok(())
@@ -186,6 +234,51 @@ pub(crate) fn open_external(_: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn programs_of_the_system_get_the_environment_without_the_appimage() {
+        let appdir = std::path::Path::new("/tmp/.mount_DeepL-x");
+        let vars = [
+            (
+                "LD_LIBRARY_PATH",
+                "/tmp/.mount_DeepL-x/usr/lib/:/tmp/.mount_DeepL-x/lib/:",
+            ),
+            (
+                "PATH",
+                "/tmp/.mount_DeepL-x/usr/bin/:/usr/local/bin:/usr/bin",
+            ),
+            (
+                "XDG_DATA_DIRS",
+                "/tmp/.mount_DeepL-x/usr/share:/usr/share:/usr/local/share",
+            ),
+            ("GIO_MODULE_DIR", "/tmp/.mount_DeepL-x//usr/lib/gio/modules"),
+            ("GTK_THEME", "Adwaita:light"),
+            ("HOME", "/home/user"),
+        ]
+        .map(|(k, v)| (k.into(), v.into()));
+        let changes: Vec<(String, Option<String>)> = host_environment(appdir, vars.into_iter())
+            .into_iter()
+            .map(|(k, v)| {
+                (
+                    k.into_string().unwrap(),
+                    v.map(|v| v.into_string().unwrap()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                ("LD_LIBRARY_PATH".into(), None),
+                ("PATH".into(), Some("/usr/local/bin:/usr/bin".into())),
+                (
+                    "XDG_DATA_DIRS".into(),
+                    Some("/usr/share:/usr/local/share".into())
+                ),
+                ("GIO_MODULE_DIR".into(), None),
+                ("GTK_THEME".into(), None),
+            ]
+        );
+    }
     #[test]
     fn personal_teams_does_not_claim_or_attempt_unsupported_draft_prefill() {
         for desktop in [true, false] {

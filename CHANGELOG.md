@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.45 — 2026-12-15
+
+- Linux AppImage: documents and links open in the system's programs again on distributions with newer libraries (such as Okular on CachyOS). The AppImage's library and plugin paths are no longer passed on to `xdg-open` and the programs it starts.
+
 ## 0.1.44 — 2026-12-15
 
 - PDF: a bold or italic name keeps its style when the translation spells it in another script or with another ending (Teutschland → Теучланд, Azerbejdżan → Azerbejdżanie). Of several equally likely places, the first is styled.
