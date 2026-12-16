@@ -115,6 +115,30 @@ pub async fn read_key(name: &'static str) -> Result<String, ProviderError> {
     Ok(key.trim().to_owned())
 }
 
+/// Sends the request, and once more after a short pause when the service is briefly
+/// overloaded or failing (500, 502, 503, 504), as Google advises.
+pub async fn send_retrying(request: reqwest::RequestBuilder) -> Result<Response, ProviderError> {
+    send_retrying_after(request, std::time::Duration::from_secs(2)).await
+}
+async fn send_retrying_after(
+    request: reqwest::RequestBuilder,
+    pause: std::time::Duration,
+) -> Result<Response, ProviderError> {
+    let again = request.try_clone();
+    let response = request.send().await?;
+    let status = response.status().as_u16();
+    match again {
+        Some(again) if matches!(status, 500 | 502 | 503 | 504) => {
+            if std::env::var_os("DEEPL_CLIENT_DEBUG").is_some() {
+                eprintln!("[deepl-client] HTTP {status}: retrying once");
+            }
+            tokio::time::sleep(pause).await;
+            Ok(again.send().await?)
+        }
+        _ => Ok(response),
+    }
+}
+
 /// The body of a successful response, at most 1 MiB. A failed request becomes an error
 /// with a fixed message for its status (`message` may name a better one), never with
 /// text from the server.
@@ -224,6 +248,52 @@ async fn decode_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A local server answering each connection with the next status in `statuses`.
+    fn server(
+        statuses: &'static [u16],
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = seen.clone();
+        std::thread::spawn(move || {
+            for (stream, status) in listener.incoming().zip(statuses) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0; 4096];
+                let _ = stream.read(&mut buf);
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+                );
+            }
+        });
+        (url, seen)
+    }
+    #[tokio::test]
+    async fn overloaded_services_are_asked_once_more() {
+        let pause = std::time::Duration::from_millis(10);
+        let send = |url: &str| {
+            send_retrying_after(
+                reqwest::Client::new()
+                    .post(url)
+                    .json(&serde_json::json!({"q": 1})),
+                pause,
+            )
+        };
+        let ordinal = std::sync::atomic::Ordering::SeqCst;
+        let (url, seen) = server(&[503, 200]);
+        assert_eq!(send(&url).await.unwrap().status(), 200);
+        assert_eq!(seen.load(ordinal), 2);
+        // Only once, and never for errors a retry cannot fix.
+        let (url, seen) = server(&[503, 503, 200]);
+        assert_eq!(send(&url).await.unwrap().status(), 503);
+        assert_eq!(seen.load(ordinal), 2);
+        let (url, seen) = server(&[429, 200]);
+        assert_eq!(send(&url).await.unwrap().status(), 429);
+        assert_eq!(seen.load(ordinal), 1);
+    }
     use std::io::{Read, Write};
 
     async fn response(status: u16, body: String) -> Response {

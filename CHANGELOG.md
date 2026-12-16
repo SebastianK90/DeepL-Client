@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.50 — 2026-12-16
+
+- Google Cloud Translation and Gemini: when Google answers that the service is briefly overloaded (HTTP 500, 502, 503 or 504), the app waits two seconds and asks once more before showing an error.
+
 ## 0.1.49 — 2026-12-16
 
 - Gemini answers a translation as a first line with the language code and the translation below, instead of a JSON object. Line breaks and quotes in the text can no longer break the answer; JSON and plain answers are still accepted.

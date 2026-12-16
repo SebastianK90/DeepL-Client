@@ -1,5 +1,7 @@
 //! Google Gemini through an AI Studio key: translation and Write by instruction.
-use super::{ProviderError, TranslationProvider, body, google::google_error, read_key};
+use super::{
+    ProviderError, TranslationProvider, body, google::google_error, read_key, send_retrying,
+};
 use crate::core::{Translation, TranslationRequest, WritingStyle, config::ProviderMode};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -220,9 +222,8 @@ impl GeminiProvider {
                 self.model
             ))
             .header("x-goog-api-key", key)
-            .json(&json!({"contents": [{"role": "user", "parts": [{"text": prompt}]}]}))
-            .send()
-            .await?;
+            .json(&json!({"contents": [{"role": "user", "parts": [{"text": prompt}]}]}));
+        let response = send_retrying(response).await?;
         let bytes = body(response, |status, body| {
             if status == 404 {
                 Some("Model not found. Check the Gemini model name in Settings.")

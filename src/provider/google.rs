@@ -1,5 +1,5 @@
 //! Google Cloud Translation, Basic edition (v2), with an API key.
-use super::{ProviderError, TranslationProvider, body, read_key, web::chunks};
+use super::{ProviderError, TranslationProvider, body, read_key, send_retrying, web::chunks};
 use crate::core::{Translation, TranslationRequest, config::ProviderMode};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -133,9 +133,8 @@ impl GoogleProvider {
                 .client
                 .post(URL)
                 .header("X-goog-api-key", &key)
-                .json(&payload)
-                .send()
-                .await?;
+                .json(&payload);
+            let response = send_retrying(response).await?;
             let bytes = body(response, google_error).await?;
             let items = serde_json::from_slice::<Envelope>(&bytes)
                 .map_err(|_| ProviderError::InvalidResponse)?
