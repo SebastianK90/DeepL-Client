@@ -130,6 +130,13 @@ pub async fn body(
         }
         bytes.extend_from_slice(&chunk);
     }
+    // Opt-in diagnosis from a terminal; responses never contain the key.
+    if std::env::var_os("DEEPL_CLIENT_DEBUG").is_some() {
+        eprintln!(
+            "[deepl-client] HTTP {status}: {}",
+            String::from_utf8_lossy(&bytes[..bytes.len().min(4_000)])
+        );
+    }
     if !(200..300).contains(&status) {
         return Err(ProviderError::Http {
             status,

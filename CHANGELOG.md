@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.49 — 2026-12-16
+
+- Gemini answers a translation as a first line with the language code and the translation below, instead of a JSON object. Line breaks and quotes in the text can no longer break the answer; JSON and plain answers are still accepted.
+- `DEEPL_CLIENT_DEBUG=1` prints each service response (status and the first 4,000 characters) to the terminal, to diagnose "Unexpected response from the service."
+
 ## 0.1.48 — 2026-12-16
 
 - New services: Google Cloud Translation (Basic, v2) and Google Gemini, each with its own API key in the credential store.

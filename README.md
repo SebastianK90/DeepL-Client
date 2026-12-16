@@ -32,6 +32,8 @@ Text translation, Write and documents each have their own service setting:
 
 Google prices Cloud Translation by character; at the time of writing the first 500,000 characters per month are free (see [Cloud Translation pricing](https://cloud.google.com/translate/pricing)). Gemini translates and rewrites by instruction: the model name is a setting (default `gemini-3.5-flash-lite`), free-tier limits are low, and an AI model can occasionally change meaning. Google's terms for unpaid Gemini use differ by region; check them before using it for others. Each key is stored separately in the operating system's credential store.
 
+To see what a service answered, start the app from a terminal with `DEEPL_CLIENT_DEBUG=1`: each response's status and first 4,000 characters are printed there. Responses contain the translated text but never the key.
+
 Quick Assist shortcuts:
 
 | Desktop | Shortcut and behavior |
