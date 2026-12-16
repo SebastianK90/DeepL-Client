@@ -4,8 +4,8 @@ Independent desktop translation client for **Windows x64** and **Linux x64**, bu
 
 ## Features
 
-- Translation through the DeepL API (any plan; the key selects the free or paid server) or an experimental web provider.
-- Write mode, contextual alternatives and dictionary lookup.
+- Translation through the DeepL API (any plan; the key selects the free or paid server), an experimental DeepL web provider, Google Cloud Translation (Basic) or Google Gemini.
+- Write mode through DeepL or Gemini, contextual alternatives and dictionary lookup.
 - Resizable Quick Assist with a searchable language menu, copy and edit actions.
 - Local image OCR, screenshot area selection and file drag and drop.
 - PDF, DOCX and PPTX translation with local document parsing.
@@ -20,6 +20,17 @@ Download the Windows EXE or Linux AppImage from [Releases](https://github.com/Se
 **The app starts in the tray by default.** Open the main window from the tray menu. Disable **Start in tray** in Settings to show the main window on future launches. The preference takes effect on the next application start.
 
 Choose a provider in Settings. Official API translation requires your own DeepL API key, stored in the operating system's credential store. The experimental web provider requires no API key but uses an undocumented service interface and may stop working. Write availability depends on the selected service and account permissions.
+
+Text translation, Write and documents each have their own service setting:
+
+| Service | Text | Write | Documents | Key |
+| --- | --- | --- | --- | --- |
+| DeepL API | yes | yes (plan permitting) | yes | DeepL API key |
+| DeepL web (experimental) | yes | yes | yes | none |
+| Google Cloud Translation (Basic, v2) | yes | no | yes | Google Cloud API key with the Cloud Translation API enabled |
+| Google Gemini | yes, up to 15,000 characters | yes | no | Google AI Studio API key |
+
+Google prices Cloud Translation by character; at the time of writing the first 500,000 characters per month are free (see [Cloud Translation pricing](https://cloud.google.com/translate/pricing)). Gemini translates and rewrites by instruction: the model name is a setting (default `gemini-3.5-flash-lite`), free-tier limits are low, and an AI model can occasionally change meaning. Google's terms for unpaid Gemini use differ by region; check them before using it for others. Each key is stored separately in the operating system's credential store.
 
 Quick Assist shortcuts:
 

@@ -1,8 +1,8 @@
 //! Local file translation. No account page, remote webview or document upload.
 use super::{AppState, lock};
 use crate::{
-    core::{TranslationRequest, WritingStyle, config::ProviderMode},
-    provider::{TranslationProvider, api::ApiProvider},
+    core::{TranslationRequest, WritingStyle},
+    provider::TranslationProvider,
 };
 use base64::Engine;
 use serde::Serialize;
@@ -319,13 +319,13 @@ pub async fn translate_document(
             .then(|| tokio::time::Instant::now() + crate::document::pdf_worker::OVERALL);
         let state = worker_app.state::<AppState>();
         let config = lock(&state.config).map_err(anyhow::Error::msg)?.clone();
-        let api;
-        let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
-            &state.web
-        } else {
-            api = ApiProvider::new(state.api_client.clone());
-            &api
-        };
+        let service = crate::provider::Service::new(
+            config.document_service(),
+            &state.web,
+            &state.api_client,
+            &config.gemini_model,
+        );
+        let provider = service.get();
         let template = TranslationRequest {
             text: String::new(),
             source: source.clone(),

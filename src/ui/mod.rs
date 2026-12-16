@@ -11,7 +11,7 @@ use crate::{
         placement::{WorkArea, place_quick},
         quick_session::QuickSession,
     },
-    provider::{TranslationProvider, api::ApiProvider, web::WebProvider},
+    provider::{Service, web::WebProvider},
 };
 use anyhow::Result;
 use serde::Serialize;
@@ -78,7 +78,8 @@ struct Bootstrap {
     history: Vec<HistoryEntry>,
     hotkey_status: String,
     quick_text: String,
-    key_present: bool,
+    /// The services with a saved key, e.g. ["api", "gemini"].
+    keys: Vec<ProviderMode>,
     startup_notice: Option<String>,
     version: &'static str,
 }
@@ -108,10 +109,22 @@ async fn bootstrap(
         false
     };
     let main = window.label() == "main";
-    let present = main
-        && tokio::task::spawn_blocking(|| key_entry().and_then(|e| Ok(e.get_password()?)).is_ok())
-            .await
-            .unwrap_or(false);
+    let keys = if main {
+        tokio::task::spawn_blocking(|| {
+            KEY_SERVICES
+                .into_iter()
+                .filter(|mode| {
+                    key_entry(mode.key_name().unwrap_or_default())
+                        .and_then(|e| Ok(e.get_password()?))
+                        .is_ok()
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     Ok(Bootstrap {
         share_supported: crate::share::supported(),
         inline_quick_languages,
@@ -123,7 +136,7 @@ async fn bootstrap(
         },
         hotkey_status: lock(&state.hotkey_status)?.clone(),
         quick_text: lock(&state.quick_text)?.clone(),
-        key_present: present,
+        keys,
         startup_notice: if main {
             lock(&state.startup_notice)?.take()
         } else {
@@ -174,14 +187,18 @@ async fn process_text(
         .map_err(|_| "Text processing is already in progress.".to_string())?;
     remember_mode(app.clone(), state.clone(), mode)?;
     let config = lock(&state.config)?.clone();
-    request.validate_for(config.provider)?;
-    let api;
-    let provider: &dyn TranslationProvider = if config.provider == ProviderMode::Web {
-        &state.web
-    } else {
-        api = ApiProvider::new(state.api_client.clone());
-        &api
+    let mode_service = match mode {
+        WorkMode::Translate => config.provider,
+        WorkMode::Write => config.write_service(),
     };
+    request.validate_for(mode_service)?;
+    let service = Service::new(
+        mode_service,
+        &state.web,
+        &state.api_client,
+        &config.gemini_model,
+    );
+    let provider = service.get();
     let mut result = match mode {
         WorkMode::Translate => provider.translate(&request).await,
         WorkMode::Write => provider.write(&request).await,
@@ -505,14 +522,27 @@ async fn replace_selection(
     result
 }
 
+const KEY_SERVICES: [ProviderMode; 3] = [
+    ProviderMode::Api,
+    ProviderMode::Google,
+    ProviderMode::Gemini,
+];
+/// The credential store entry of a service with a key; DeepL when none is named.
+fn key_name(service: Option<ProviderMode>) -> Result<&'static str, String> {
+    service
+        .unwrap_or(ProviderMode::Api)
+        .key_name()
+        .ok_or_else(|| "This service needs no API key.".to_string())
+}
 #[tauri::command]
-async fn save_api_key(key: String) -> Result<(), String> {
+async fn save_api_key(key: String, service: Option<ProviderMode>) -> Result<(), String> {
     let key = key.trim().to_string();
     if key.is_empty() {
         return Err("Please enter an API key.".into());
     }
+    let name = key_name(service)?;
     tokio::task::spawn_blocking(move || {
-        key_entry()
+        key_entry(name)
             .and_then(|e| Ok(e.set_password(&key)?))
             .map_err(|e| e.to_string())
     })
@@ -520,9 +550,10 @@ async fn save_api_key(key: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn delete_api_key() -> Result<(), String> {
-    tokio::task::spawn_blocking(|| {
-        let e = key_entry().map_err(|e| e.to_string())?;
+async fn delete_api_key(service: Option<ProviderMode>) -> Result<(), String> {
+    let name = key_name(service)?;
+    tokio::task::spawn_blocking(move || {
+        let e = key_entry(name).map_err(|e| e.to_string())?;
         match e.delete_credential() {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
@@ -946,6 +977,8 @@ fn update_tray(app: &tauri::AppHandle, mode: ProviderMode) {
         let label = match mode {
             ProviderMode::Api => "DeepL API",
             ProviderMode::Web => tray_words(&language)[3],
+            ProviderMode::Google => "Google Cloud Translation",
+            ProviderMode::Gemini => "Google Gemini",
         };
         let version = env!("CARGO_PKG_VERSION");
         // The Linux tray (StatusNotifierItem) shows the title in bold above the tooltip.
@@ -957,10 +990,10 @@ fn update_tray(app: &tauri::AppHandle, mode: ProviderMode) {
         #[cfg(not(target_os = "linux"))]
         let tooltip = format!("DeepL Client {version} · {label}");
         let _ = tray.set_tooltip(Some(tooltip));
-        let color = if mode == ProviderMode::Web {
-            [204, 146, 65, 255]
-        } else {
-            [42, 137, 130, 255]
+        let color = match mode {
+            ProviderMode::Api => [42, 137, 130, 255],
+            ProviderMode::Web => [204, 146, 65, 255],
+            ProviderMode::Google | ProviderMode::Gemini => [66, 118, 214, 255],
         };
         let _ = tray.set_icon(Some(tauri::image::Image::new_owned(
             tray_pixels(color),

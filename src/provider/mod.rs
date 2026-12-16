@@ -1,4 +1,6 @@
 pub mod api;
+pub mod gemini;
+pub mod google;
 pub mod web;
 
 use crate::core::{Translation, TranslationRequest};
@@ -20,6 +22,10 @@ pub enum ProviderError {
     MissingKey,
     #[error("Secure credential store unavailable: {0}")]
     Keyring(String),
+    #[error("Write is not available with this service.")]
+    Unsupported,
+    #[error("The service blocked this text.")]
+    Blocked,
 }
 
 #[async_trait]
@@ -45,6 +51,38 @@ pub trait TranslationProvider: Send + Sync {
     }
 }
 
+/// The provider for a service. The web backend lives in the app state with its session.
+pub enum Service<'a> {
+    Web(&'a web::WebProvider),
+    Other(Box<dyn TranslationProvider>),
+}
+impl Service<'_> {
+    pub fn new<'a>(
+        mode: crate::core::config::ProviderMode,
+        web: &'a web::WebProvider,
+        client: &Client,
+        gemini_model: &str,
+    ) -> Service<'a> {
+        use crate::core::config::ProviderMode::*;
+        let client = client.clone();
+        match mode {
+            Web => Service::Web(web),
+            Api => Service::Other(Box::new(api::ApiProvider::new(client))),
+            Google => Service::Other(Box::new(google::GoogleProvider { client })),
+            Gemini => Service::Other(Box::new(gemini::GeminiProvider {
+                client,
+                model: gemini_model.to_owned(),
+            })),
+        }
+    }
+    pub fn get(&self) -> &dyn TranslationProvider {
+        match self {
+            Self::Web(web) => *web,
+            Self::Other(provider) => provider.as_ref(),
+        }
+    }
+}
+
 pub fn client(web: bool) -> Result<Client, ProviderError> {
     // reqwest is built without a TLS provider of its own; one provider for the whole app.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
@@ -56,6 +94,51 @@ pub fn client(web: bool) -> Result<Client, ProviderError> {
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
         .build()?)
+}
+
+/// The key saved under `name` in the credential store.
+pub async fn read_key(name: &'static str) -> Result<String, ProviderError> {
+    let key = tokio::task::spawn_blocking(move || {
+        crate::core::config::key_entry(name)
+            .map_err(|e| ProviderError::Keyring(e.to_string()))?
+            .get_password()
+            .map_err(|e| match e {
+                keyring_core::Error::NoEntry => ProviderError::MissingKey,
+                other => ProviderError::Keyring(other.to_string()),
+            })
+    })
+    .await
+    .map_err(|_| ProviderError::MissingKey)??;
+    if key.trim().is_empty() {
+        return Err(ProviderError::MissingKey);
+    }
+    Ok(key.trim().to_owned())
+}
+
+/// The body of a successful response, at most 1 MiB. A failed request becomes an error
+/// with a fixed message for its status (`message` may name a better one), never with
+/// text from the server.
+pub async fn body(
+    mut response: Response,
+    message: impl Fn(u16, &[u8]) -> Option<&'static str>,
+) -> Result<Vec<u8>, ProviderError> {
+    let status = response.status().as_u16();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if bytes.len() + chunk.len() > 1_048_576 {
+            return Err(ProviderError::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !(200..300).contains(&status) {
+        return Err(ProviderError::Http {
+            status,
+            message: message(status, &bytes)
+                .unwrap_or_else(|| status_message(status))
+                .into(),
+        });
+    }
+    Ok(bytes)
 }
 
 pub fn status_message(status: u16) -> &'static str {
@@ -115,23 +198,10 @@ pub async fn decode_many(
     Ok(items.into_iter().map(|item| item.text).collect())
 }
 async fn decode_items(
-    mut response: Response,
+    response: Response,
     write: bool,
 ) -> Result<Vec<TranslatedText>, ProviderError> {
-    if !response.status().is_success() {
-        let status = response.status().as_u16();
-        return Err(ProviderError::Http {
-            status,
-            message: status_message(status).into(),
-        });
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if bytes.len() + chunk.len() > 1_048_576 {
-            return Err(ProviderError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = body(response, |_, _| None).await?;
     let items = if write {
         serde_json::from_slice::<WriteResponse>(&bytes)
             .map_err(|_| ProviderError::InvalidResponse)?

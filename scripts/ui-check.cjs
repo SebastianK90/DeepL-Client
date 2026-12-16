@@ -56,6 +56,22 @@ const fs=require('node:fs'),http=require('node:http'),assert=require('node:asser
   await page.addInitScript(nativeMock);
   await page.setViewportSize({width:1180,height:800});await page.goto(base);await page.waitForFunction(()=>window.testCalls.some(x=>x.name==='bootstrap'));
   await page.locator('#app-menu-toggle').click();assert.equal(await page.locator('#app-version').textContent(),'Version 9.9.9');await page.screenshot({path:process.env.UI_MENU_SHOT||'/tmp/menu.png'});await page.locator('#app-menu-toggle').click();
+  await page.locator('#app-menu-toggle').click();await page.locator('#settings-open').click();
+  // Google services: key per service, Write and documents chosen apart, Gemini model only when used.
+  assert.equal(await page.locator('#gemini-settings').isHidden(),true);
+  await page.locator('#provider').selectOption('gemini');assert.equal(await page.locator('#gemini-settings').isVisible(),true);
+  await page.locator('#key-service').selectOption('gemini');assert.equal(await page.locator('#key-status').innerText(),'Kein Key gespeichert.');
+  await page.locator('#api-key').fill('test-key');await page.locator('#key-save').click();
+  assert.deepEqual(await page.evaluate(()=>window.testCalls.filter(x=>x.name==='save_api_key').at(-1).args),{key:'test-key',service:'gemini'});
+  await page.locator('#write-provider').selectOption('gemini');await page.locator('#document-provider').selectOption('google');
+  await page.locator('#settings-form .primary-button').click();await page.locator('#settings-dialog').waitFor({state:'hidden'});
+  const googleSaved=await page.evaluate(()=>window.testCalls.filter(x=>x.name==='save_settings').at(-1).args.config);
+  assert.deepEqual([googleSaved.provider,googleSaved.write_provider,googleSaved.document_provider,googleSaved.gemini_model],['gemini','gemini','google','gemini-3.5-flash-lite']);
+  assert.match(await page.locator('#char-count').innerText(),/15[.,]000/);
+  await page.locator('#app-menu-toggle').click();await page.locator('#settings-open').click();
+  assert.equal(await page.locator('#key-service').inputValue(),'gemini');assert.equal(await page.locator('#key-status').innerText(),'✓ Key im Schlüsselspeicher vorhanden.');
+  for(const id of ['provider','write-provider','document-provider'])await page.locator('#'+id).selectOption('api');
+  await page.locator('#settings-form .primary-button').click();await page.locator('#settings-dialog').waitFor({state:'hidden'});await page.locator('#toast').evaluate(el=>el.hidden=true);
   await page.locator('#source-text').fill('Hello');
   assert.equal(await page.evaluate(()=>window.testCalls.filter(x=>x.name==='translate').length),0);
   await page.keyboard.press('Control+Enter');await page.waitForTimeout(200);

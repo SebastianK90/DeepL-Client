@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.48 — 2026-12-16
+
+- New services: Google Cloud Translation (Basic, v2) and Google Gemini, each with its own API key in the credential store.
+- Text translation, Write and documents have separate service settings. Write runs on DeepL or Gemini, documents on DeepL or Google Cloud Translation. Until chosen, both follow the text service where it supports them.
+- Gemini translates and rewrites by instruction, up to 15,000 characters per request, and reports the detected language for the automatic fallback target. The model name is a setting (default `gemini-3.5-flash-lite`).
+- Google Cloud Translation sends long texts in pieces of up to 5,000 characters and documents in batches within Google's request limits.
+- Clear messages for invalid keys, a disabled API or billing, exhausted quota, unknown Gemini models and blocked texts. No new dependencies.
+
 ## 0.1.47 — 2026-12-15
 
 - Linux: the tray icon talks to the desktop's tray directly (StatusNotifierItem through D-Bus) instead of through AppIndicator. Hovering it now shows "DeepL Client" with the version and connection, as on Windows. A left click still opens the main window, now without the D-Bus message filter the app needed for it.

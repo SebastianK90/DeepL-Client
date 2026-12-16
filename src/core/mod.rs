@@ -51,9 +51,15 @@ impl TranslationRequest {
         Ok(())
     }
     /// The limit of the selected service: the web backend sends long texts as
-    /// 1,500-character pieces, up to 15,000 in total; the API accepts up to 128 KiB.
+    /// 1,500-character pieces, up to 15,000 in total, and Gemini gets one prompt of up
+    /// to 15,000; the DeepL API accepts up to 128 KiB; Google Cloud Translation gets
+    /// pieces of 5,000 characters.
     pub fn validate_for(&self, provider: config::ProviderMode) -> Result<(), String> {
-        if provider == config::ProviderMode::Web {
+        use config::ProviderMode::*;
+        if provider == Google {
+            return Ok(());
+        }
+        if matches!(provider, Web | Gemini) {
             if self.text.chars().count() > WEB_MAX_CHARS {
                 return Err("Maximum 15,000 characters per request.".into());
             }

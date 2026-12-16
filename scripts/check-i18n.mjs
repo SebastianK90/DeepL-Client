@@ -29,7 +29,7 @@ applyLocale('en');assert.equal(localizedError('Some unknown detail.'),'Some unkn
 // Every German text in the pages and every t('…') key needs a catalog row; names and
 // values that are the same in all languages are listed here.
 import fs from 'node:fs';
-const same=new Set(['DeepL Client','Write','API Free','Deutsch','Aa','Englisch','English','Čeština','Français','Italiano','日本語','DeepL API','300 ms','350 ms','400 ms','Teams','Outlook','DeepL – Screenshot']);
+const same=new Set(['DeepL Client','Write','API Free','Deutsch','Aa','Englisch','English','Čeština','Français','Italiano','日本語','DeepL API','300 ms','350 ms','400 ms','Teams','Outlook','DeepL – Screenshot','DeepL','Gemini','Google Cloud','Google Cloud Translation']);
 const missing=[];
 for(const file of fs.readdirSync(new URL('../frontend/',import.meta.url))){
  const source=fs.readFileSync(new URL('../frontend/'+file,import.meta.url),'utf8');

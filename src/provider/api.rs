@@ -1,5 +1,5 @@
-use super::{ProviderError, TranslationProvider, decode, decode_many, decode_write};
-use crate::core::{Translation, TranslationRequest, config::key_entry};
+use super::{ProviderError, TranslationProvider, decode, decode_many, decode_write, read_key};
+use crate::core::{Translation, TranslationRequest, config::ProviderMode};
 use async_trait::async_trait;
 use serde_json::json;
 
@@ -51,21 +51,7 @@ impl ApiProvider {
         Ok(response)
     }
     async fn key(&self) -> Result<String, ProviderError> {
-        let key = tokio::task::spawn_blocking(|| {
-            key_entry()
-                .map_err(|e| ProviderError::Keyring(e.to_string()))?
-                .get_password()
-                .map_err(|e| match e {
-                    keyring_core::Error::NoEntry => ProviderError::MissingKey,
-                    other => ProviderError::Keyring(other.to_string()),
-                })
-        })
-        .await
-        .map_err(|_| ProviderError::MissingKey)??;
-        if key.trim().is_empty() {
-            return Err(ProviderError::MissingKey);
-        }
-        Ok(key)
+        read_key(ProviderMode::Api.key_name().unwrap_or_default()).await
     }
 }
 /// One body for single and batched translations, so both always use the same options.

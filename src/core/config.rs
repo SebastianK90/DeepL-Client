@@ -14,7 +14,24 @@ pub enum ProviderMode {
     #[serde(alias = "api_free", alias = "api_pro")]
     Api,
     Web,
+    /// Google Cloud Translation (Basic, v2) with an API key.
+    Google,
+    /// Google Gemini through an AI Studio key: text translation and Write, no documents.
+    Gemini,
 }
+impl ProviderMode {
+    /// The entry in the credential store, for services that need a key.
+    pub fn key_name(self) -> Option<&'static str> {
+        match self {
+            Self::Api => Some("deepl-api-key"),
+            Self::Web => None,
+            Self::Google => Some("google-cloud-api-key"),
+            Self::Gemini => Some("gemini-api-key"),
+        }
+    }
+}
+/// A fast model for new AI Studio projects; the setting takes any other model name.
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -79,7 +96,12 @@ pub struct SavedPosition {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// The service for text translation (editor and Quick Assist).
     pub provider: ProviderMode,
+    /// Write and documents follow `provider` while unset (see `write_service`).
+    pub write_provider: Option<ProviderMode>,
+    pub document_provider: Option<ProviderMode>,
+    pub gemini_model: String,
     pub source: String,
     pub target: String,
     pub theme: String,
@@ -102,6 +124,9 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             provider: ProviderMode::Api,
+            write_provider: None,
+            document_provider: None,
+            gemini_model: DEFAULT_GEMINI_MODEL.into(),
             source: "AUTO".into(),
             target: "DE".into(),
             theme: "light".into(),
@@ -136,6 +161,22 @@ fn selected_style<'de, D: serde::Deserializer<'de>>(
     })
 }
 impl Config {
+    /// Write runs on DeepL or Gemini; Google Cloud Translation has no Write.
+    pub fn write_service(&self) -> ProviderMode {
+        self.write_provider.unwrap_or(match self.provider {
+            ProviderMode::Web => ProviderMode::Web,
+            ProviderMode::Gemini => ProviderMode::Gemini,
+            _ => ProviderMode::Api,
+        })
+    }
+    /// Documents need one result per text section: DeepL or Google Cloud Translation.
+    pub fn document_service(&self) -> ProviderMode {
+        self.document_provider.unwrap_or(match self.provider {
+            ProviderMode::Web => ProviderMode::Web,
+            ProviderMode::Google => ProviderMode::Google,
+            _ => ProviderMode::Api,
+        })
+    }
     pub fn initial_quick_mode(&self) -> WorkMode {
         match self.quick_mode_policy {
             QuickModePolicy::RememberLast => self.last_mode,
@@ -167,6 +208,23 @@ impl Config {
         anyhow::ensure!(
             self.target != "AUTO" && super::LANGUAGES.contains(&self.target.as_str()),
             "Invalid target language."
+        );
+        anyhow::ensure!(
+            self.write_provider != Some(ProviderMode::Google),
+            "Google Cloud Translation cannot be used for Write."
+        );
+        anyhow::ensure!(
+            self.document_provider != Some(ProviderMode::Gemini),
+            "Gemini cannot be used for documents."
+        );
+        // The name goes into the request URL.
+        anyhow::ensure!(
+            (1..=64).contains(&self.gemini_model.len())
+                && self
+                    .gemini_model
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+            "Invalid Gemini model name."
         );
         anyhow::ensure!(
             self.main_size.valid(WindowSize::MAIN_MIN)
@@ -253,8 +311,9 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
 
 pub const CONFIG_RECOVERY_NOTICE: &str = "Settings were invalid and were backed up as config.toml.broken. The app is starting with default settings.";
 
-/// Finds the entry keyring 3 wrote: both stores keep its naming and encoding.
-pub fn key_entry() -> Result<keyring_core::Entry> {
+/// The credential store entry `name` (see `ProviderMode::key_name`). The DeepL entry is
+/// the one keyring 3 wrote: both stores keep its naming and encoding.
+pub fn key_entry(name: &str) -> Result<keyring_core::Entry> {
     // Connected on first use, so a missing key store fails this call instead of the start.
     if keyring_core::get_default_store().is_none() {
         #[cfg(target_os = "windows")]
@@ -263,15 +322,58 @@ pub fn key_entry() -> Result<keyring_core::Entry> {
         let store = dbus_secret_service_keyring_store::Store::new()?;
         keyring_core::set_default_store(store);
     }
-    Ok(keyring_core::Entry::new(
-        "dev.local.deepl-client",
-        "deepl-api-key",
-    )?)
+    Ok(keyring_core::Entry::new("dev.local.deepl-client", name)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn write_and_documents_follow_the_text_service_where_it_can_do_them() {
+        let with = |provider| Config {
+            provider,
+            ..Config::default()
+        };
+        let services = |c: &Config| (c.write_service(), c.document_service());
+        use ProviderMode::*;
+        assert_eq!(services(&with(Api)), (Api, Api));
+        assert_eq!(services(&with(Web)), (Web, Web));
+        assert_eq!(services(&with(Google)), (Api, Google));
+        assert_eq!(services(&with(Gemini)), (Gemini, Api));
+        let chosen = Config {
+            write_provider: Some(Web),
+            document_provider: Some(Google),
+            ..with(Gemini)
+        };
+        assert_eq!(services(&chosen), (Web, Google));
+        assert!(chosen.validate().is_ok());
+        for wrong in [
+            Config {
+                write_provider: Some(Google),
+                ..Config::default()
+            },
+            Config {
+                document_provider: Some(Gemini),
+                ..Config::default()
+            },
+            Config {
+                gemini_model: "../v1/models".into(),
+                ..Config::default()
+            },
+            Config {
+                gemini_model: String::new(),
+                ..Config::default()
+            },
+        ] {
+            assert!(wrong.validate().is_err());
+        }
+        // Settings of older versions keep working and round-trip unchanged.
+        let old: Config = toml::from_str("provider = \"web\"").unwrap();
+        assert_eq!(services(&old), (Web, Web));
+        assert_eq!(old.gemini_model, DEFAULT_GEMINI_MODEL);
+        let saved: Config = toml::from_str(&toml::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(services(&saved), (Web, Google));
+    }
     #[test]
     fn tray_start_defaults_on_for_existing_configs_and_persists_an_opt_out() {
         for config in [
