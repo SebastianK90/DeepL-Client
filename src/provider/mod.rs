@@ -11,7 +11,9 @@ use serde::Deserialize;
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
     #[error("Network request failed. Check your connection and try again.")]
-    Network(#[from] reqwest::Error),
+    Network(reqwest::Error),
+    #[error("The service took too long to answer. Try again or choose a faster model.")]
+    Timeout,
     #[error("HTTP {status}: {message}")]
     Http { status: u16, message: String },
     #[error("Unexpected response from the service.")]
@@ -48,6 +50,16 @@ pub trait TranslationProvider: Send + Sync {
             out.push(self.translate(&single).await?.text);
         }
         Ok(out)
+    }
+}
+
+impl From<reqwest::Error> for ProviderError {
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Timeout
+        } else {
+            Self::Network(error)
+        }
     }
 }
 
@@ -270,6 +282,24 @@ mod tests {
             }
         });
         (url, seen)
+    }
+    #[tokio::test]
+    async fn a_slow_answer_is_a_timeout_not_a_network_failure() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Accepts and never answers.
+        std::thread::spawn(move || {
+            let _held: Vec<_> = listener.incoming().take(1).collect();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        });
+        let error = reqwest::Client::new()
+            .get(url)
+            .timeout(std::time::Duration::from_millis(200))
+            .send()
+            .await
+            .map_err(ProviderError::from)
+            .unwrap_err();
+        assert!(matches!(error, ProviderError::Timeout), "{error}");
     }
     #[tokio::test]
     async fn overloaded_services_are_asked_once_more() {

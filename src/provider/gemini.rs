@@ -222,6 +222,8 @@ impl GeminiProvider {
                 self.model
             ))
             .header("x-goog-api-key", key)
+            // Larger models (Gemma 31B) can take minutes for a long text on the free tier.
+            .timeout(std::time::Duration::from_secs(180))
             .json(&json!({"contents": [{"role": "user", "parts": [{"text": prompt}]}]}));
         let response = send_retrying(response).await?;
         let bytes = body(response, |status, body| {

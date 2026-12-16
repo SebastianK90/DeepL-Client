@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.51 — 2026-12-16
+
+- Gemini and Gemma requests may take up to three minutes instead of 30 seconds; larger models such as Gemma 4 31B often need longer than 30 seconds on the free tier.
+- A request that runs out of time now says so ("The service took too long to answer.") instead of reporting a network failure.
+
 ## 0.1.50 — 2026-12-16
 
 - Google Cloud Translation and Gemini: when Google answers that the service is briefly overloaded (HTTP 500, 502, 503 or 504), the app waits two seconds and asks once more before showing an error.
